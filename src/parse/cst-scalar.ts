@@ -186,15 +186,20 @@ export function setScalarValue(
       default:
         type = 'PLAIN'
     }
-  const source = stringifyString(
-    { type, value } as Scalar,
-    {
-      implicitKey: implicitKey || indent === null,
-      indent: indent !== null && indent > 0 ? ' '.repeat(indent) : '',
-      inFlow,
-      options: { blockQuote: true, lineWidth: -1 }
-    } as StringifyContext
-  )
+  const stringify = (type: Scalar.Type) =>
+    stringifyString(
+      { type, value } as Scalar,
+      {
+        implicitKey: implicitKey || indent === null,
+        indent: indent !== null && indent > 0 ? ' '.repeat(indent) : '',
+        inFlow,
+        options: { blockQuote: true, lineWidth: -1 }
+      } as StringifyContext
+    )
+  let source = stringify(type)
+  // Though its other lines are indented, the first may start a line at the root
+  if (/^(?:%|---|\.\.\.)/.test(source) && 'indent' in token && !token.indent)
+    source = stringify('QUOTE_DOUBLE')
   switch (source[0]) {
     case '|':
     case '>':
