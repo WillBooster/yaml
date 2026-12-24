@@ -70,8 +70,14 @@ test('a sequence that became empty is still indented without indentSeq', () => {
   expect(YAML.parse(document.toString({ indentSeq: false }))).toEqual({ a: [] });
 });
 
+test.each([1, 2, 3, 4])('collections after a long key are aligned with an indent of %d', (indent) => {
+  const key = 'a'.repeat(1025);
+  for (const value of [{ [key]: [1, 2] }, { [key]: { c: 1, d: [2] } }])
+    expect(YAML.parse(YAML.stringify(value, { indent }))).toEqual(value);
+});
+
 test('binary data is written with any line width', () => {
-  const value = { a: Buffer.from('some binary data') };
+  const value = { a: Buffer.from('some binary data'), b: Buffer.alloc(0) };
   for (const lineWidth of [0, 5, 80]) {
     const options = { lineWidth, minContentWidth: 0, version: '1.1' } as const;
     expect(YAML.parse(YAML.stringify(value, options), options)).toEqual(value);
@@ -210,6 +216,7 @@ describe('blank lines and comments keep their place when a document is written',
     ['after a kept block scalar', '|+ #c\n  a\n\n#d\n'],
     ['in an explicit document without contents', '---\n\n'],
     ['before an explicit empty key', '? \n'],
+    ['after a kept block scalar and a comment', 'a: |+ #c\n  b\n\n#d\n'],
   ])('%s', (_name, source) => {
     expect(YAML.parseDocument(source).toString()).toBe(source);
   });
@@ -290,9 +297,15 @@ describe('malformed input is reported', () => {
     }
   );
 
+  test('a %YAML directive once in each of several documents', () => {
+    const documents = YAML.parseAllDocuments('%YAML 1.3\n--- a\n...\n%YAML 1.2\n--- b\n', { version: 'next' });
+    expect(documents.flatMap((document) => document.errors)).toEqual([]);
+  });
+
   test('directives without a document', () => {
     const documents = YAML.parseAllDocuments('%YAML 1.2\n');
-    expect('empty' in documents && documents.errors.map((error) => error.code)).toEqual(['MISSING_CHAR']);
+    const errors = 'empty' in documents ? documents.errors : [];
+    expect(errors.map(({ code, linePos }) => [code, linePos?.[0]])).toEqual([['MISSING_CHAR', { line: 2, col: 1 }]]);
   });
 });
 
@@ -334,6 +347,23 @@ test.each([
   expect(JSON.stringify(document)).toContain(String.raw`" x\ny"`);
 });
 
+test.each(['---', '...', '--- x', '%a'])('%j set in the tokens of a root block scalar stays a string', (value) => {
+  const [token] = [...new YAML.Parser().parse('|\n  a\n')];
+  YAML.CST.setScalarValue((token as YAML.CST.Document).value!, value, { type: 'PLAIN' });
+  expect(YAML.parse(YAML.CST.stringify(token!))).toBe(value);
+});
+
+test('a custom collection class may keep its array of items', () => {
+  class FixedSeq extends YAML.YAMLSeq {
+    constructor(schema?: YAML.Schema) {
+      super(schema);
+      Object.defineProperty(this, 'items', { writable: false });
+    }
+  }
+  const tag = { collection: 'seq', nodeClass: FixedSeq, tag: '!fixed' } as const;
+  expect(YAML.parse('!fixed [ a, b ]', { customTags: [tag] })).toEqual(['a', 'b']);
+});
+
 test('lines are counted within text that is an error', () => {
   const lineCounter = new YAML.LineCounter();
   YAML.parseDocument('*b "\n  x\n"\n', { lineCounter });
@@ -370,9 +400,21 @@ test.each([
   '- - # c\n  - b\n',
   'a:\n  b:\n\n# c\n: b\n',
   'a: 1\n# c\n: b\n',
+  'a:\n  b:\n    # c\n\n# d\n',
+  'a:\n  - \n    # c\n\n# d\n',
+  'a: |+\n  b\n\n# c\n',
+  'a:\n  b:\n\n# c\n',
+  'a: 1\n\n: b\n',
 ])('the comments of %j stay where they are', (source) => {
   expect(YAML.parseDocument(source, { logLevel: 'silent' }).toString()).toBe(source);
 });
+
+test.each(['a:\n  b:\n    # c\n\n# d\n---\ne: 1\n', '- \n  # c\n\n# d\n---\ne\n'])(
+  'the comments before a document marker in %j stay where they are',
+  (source) => {
+    expect(YAML.parseAllDocuments(source).map(String).join('')).toBe(source);
+  }
+);
 
 const text = 'a text that is long enough to be a slice';
 test.each<[string, string, (source: string) => unknown]>([
