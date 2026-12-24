@@ -35,15 +35,19 @@ const cases: Record<string, (size: number) => () => unknown> = {
 };
 
 describe('takes about linear time', () => {
-  test.each(Object.entries(cases))('%s', (_name, prepare) => {
-    prepare(1000)();
-    const baseSize = 2000;
-    const factor = 8;
-    const baseTime = measure(prepare(baseSize));
-    const time = measure(prepare(baseSize * factor));
-    // Quadratic time would be 64 times as much. The constant absorbs noise in short measurements.
-    expect(time).toBeLessThan(baseTime * factor * 3 + 100);
-  });
+  test.each(Object.entries(cases))(
+    '%s',
+    (_name, prepare) => {
+      prepare(1000)();
+      const baseSize = 2000;
+      const factor = 8;
+      const baseTime = measure(prepare(baseSize));
+      const time = measure(prepare(baseSize * factor));
+      // Quadratic time would be 64 times as much. The constant absorbs noise in short measurements.
+      expect(time).toBeLessThan(baseTime * factor * 3 + 100);
+    },
+    120_000
+  );
 });
 
 test('nested collection keys do not take cubic time', () => {
@@ -92,9 +96,11 @@ function prepareParse(
 function measure(run: () => unknown): number {
   let best = Infinity;
   for (let i = 0; i < 3; i++) {
-    const start = performance.now();
+    // CPU time does not depend on the other processes of the machine.
+    const start = process.cpuUsage();
     run();
-    best = Math.min(best, performance.now() - start);
+    const { system, user } = process.cpuUsage(start);
+    best = Math.min(best, (system + user) / 1000);
   }
   return best;
 }

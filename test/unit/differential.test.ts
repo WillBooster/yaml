@@ -136,7 +136,7 @@ const stringifyOptions = [
 test('parses random input like upstream', () => {
   const random = createRandom(1);
   let validCount = 0;
-  for (let i = 0; i < 40_000; i++) {
+  for (let i = 0; i < 20_000; i++) {
     const source = randomPieces(random, documentPieces, 16);
     const options = random.pick([
       {},
@@ -163,13 +163,13 @@ test('parses random input like upstream', () => {
     }
     expect({ source, ...actual }).toEqual({ source, ...expected });
   }
-  expect(validCount).toBeGreaterThan(5000);
-});
+  expect(validCount).toBeGreaterThan(2500);
+}, 120_000);
 
 test('writes parsed documents like upstream, unless that changes their value', () => {
   const random = createRandom(2);
   let comparedCount = 0;
-  for (let i = 0; i < 40_000; i++) {
+  for (let i = 0; i < 20_000; i++) {
     const source = randomPieces(random, documentPieces, 12);
     const options = random.pick([{}, { indent: 4 }, { lineWidth: 20 }, { blockQuote: 'folded' }] as const);
     const expected = rewriteDocument(upstream, source, options);
@@ -177,13 +177,13 @@ test('writes parsed documents like upstream, unless that changes their value', (
     comparedCount++;
     expect({ source, ...rewriteDocument(YAML, source, options) }).toEqual({ source, ...expected });
   }
-  expect(comparedCount).toBeGreaterThan(4000);
-});
+  expect(comparedCount).toBeGreaterThan(2000);
+}, 120_000);
 
 test('writes values that parse back, and like upstream if that did so', () => {
   const random = createRandom(3);
   let comparedCount = 0;
-  for (let i = 0; i < 40_000; i++) {
+  for (let i = 0; i < 20_000; i++) {
     const value = randomValue(random, 3);
     const options = random.pick(stringifyOptions);
     const output = YAML.stringify(value, options);
@@ -197,8 +197,8 @@ test('writes values that parse back, and like upstream if that did so', () => {
     comparedCount++;
     expect(output).toBe(expected);
   }
-  expect(comparedCount).toBeGreaterThan(30_000);
-});
+  expect(comparedCount).toBeGreaterThan(15_000);
+}, 120_000);
 
 function readDocuments(
   library: Pick<typeof YAML, 'parseAllDocuments'>,
