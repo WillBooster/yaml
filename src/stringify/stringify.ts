@@ -11,6 +11,7 @@ import {
 import type { Node } from '../nodes/Node.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
+import { hasOnlyBuiltinTests } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
@@ -30,6 +31,8 @@ export type StringifyContext = {
   inFlow: boolean | null
   inStringifyKey?: boolean
   flowCollectionPadding: string
+  /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
+  onlyBuiltinTests?: boolean
   options: Readonly<
     Required<Omit<ToStringOptions, 'collectionStyle' | 'indent'>>
   >
@@ -84,6 +87,9 @@ export function createStringifyContext(
     indent: '',
     indentStep: typeof opt.indent === 'number' ? ' '.repeat(opt.indent) : '  ',
     inFlow,
+    onlyBuiltinTests:
+      hasOnlyBuiltinTests(doc.schema.tags) &&
+      (!doc.schema.compat || hasOnlyBuiltinTests(doc.schema.compat)),
     options: opt
   }
 }

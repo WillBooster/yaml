@@ -25,6 +25,25 @@ const schemas = new Map<string, Array<CollectionTag | ScalarTag>>([
   ['yaml-1.1', yaml11]
 ])
 
+const builtinTags = new Set<CollectionTag | ScalarTag>([
+  ...core,
+  ...yaml11,
+  merge
+])
+
+/** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
+export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
+  tags.every(tag => !tag.default || !tag.test || builtinTags.has(tag))
+
+/**
+ * A single check to avoid testing most strings with each of the tags.
+ *
+ * @returns `false` if `str` does not match the test of any tag in the core and
+ *   YAML 1.1 schemas
+ */
+export const mayMatchBuiltinTag = (str: string) =>
+  /^(?:$|[-+.0-9~<]|[fFnNoOtTyY][a-zA-Z]{0,4}$)/.test(str)
+
 const tagsByName = {
   binary,
   bool: boolTag,

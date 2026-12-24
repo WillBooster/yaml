@@ -2,6 +2,7 @@ import { isScalar, SCALAR } from '../nodes/identity.ts'
 import { Scalar } from '../nodes/Scalar.ts'
 import type { BlockScalar, FlowScalar, SourceToken } from '../parse/cst.ts'
 import type { Schema } from '../schema/Schema.ts'
+import { mayMatchBuiltinTag } from '../schema/tags.ts'
 import type { ScalarTag } from '../schema/types.ts'
 import type { ComposeContext } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
@@ -111,11 +112,14 @@ function findScalarTagByName(
 }
 
 function findScalarTagByTest(
-  { atKey, directives, schema }: ComposeContext,
+  { atKey, directives, onlyBuiltinTests, schema }: ComposeContext,
   value: string,
   token: FlowScalar,
   onError: ComposeErrorHandler
 ) {
+  if (!schema.compat && onlyBuiltinTests && !mayMatchBuiltinTag(value))
+    return schema[SCALAR]
+
   const tag =
     (schema.tags.find(
       tag =>

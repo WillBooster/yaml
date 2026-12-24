@@ -1,4 +1,5 @@
 import { Scalar } from '../nodes/Scalar.ts'
+import { mayMatchBuiltinTag } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import {
   FOLD_BLOCK,
@@ -354,7 +355,7 @@ function plainString(
   // Verify that output will be parsed as a string, as e.g. plain numbers and
   // booleans get parsed with those types in v1.2 (e.g. '42', 'true' & '0.9e-3'),
   // and others in v1.1.
-  if (actualString) {
+  if (actualString && (!ctx.onlyBuiltinTests || mayMatchBuiltinTag(str))) {
     const test = (tag: CollectionTag | ScalarTag) =>
       tag.default && tag.tag !== 'tag:yaml.org,2002:str' && tag.test?.test(str)
     const { compat, tags } = ctx.doc.schema

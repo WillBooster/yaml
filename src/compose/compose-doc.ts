@@ -7,6 +7,7 @@ import type {
   SchemaOptions
 } from '../options.ts'
 import type * as CST from '../parse/cst.ts'
+import { hasOnlyBuiltinTests } from '../schema/tags.ts'
 import {
   type ComposeContext,
   composeEmptyNode,
@@ -31,6 +32,7 @@ export function composeDoc<
     atKey: false,
     atRoot: true,
     directives: doc.directives,
+    onlyBuiltinTests: hasOnlyBuiltinTests(doc.schema.tags),
     options: doc.options,
     schema: doc.schema
   }

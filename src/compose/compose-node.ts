@@ -15,6 +15,8 @@ export interface ComposeContext {
   atKey: boolean
   atRoot: boolean
   directives: Directives
+  /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
+  onlyBuiltinTests: boolean
   options: Readonly<Required<Omit<ParseOptions, 'lineCounter'>>>
   schema: Readonly<Schema>
 }
