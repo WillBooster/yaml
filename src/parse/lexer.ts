@@ -197,6 +197,12 @@ export class Lexer {
       this.lineEndPos = null
     }
     this.atEnd = !incomplete
+    // A CR is a line break also without an LF. Its replacement keeps offsets.
+    if (this.buffer.includes('\r'))
+      this.buffer = this.buffer.replace(
+        this.atEnd ? /\r(?!\n)/g : /\r(?=[^\n])/g,
+        '\n'
+      )
     let next: State | null = this.next ?? 'stream'
     // A block scalar may be empty, but its token is still required
     while (
@@ -334,8 +340,15 @@ export class Lexer {
   }
 
   private parseLineStart() {
-    if (!this.atEnd && this.getLine() === null)
-      return this.setNext('line-start')
+    if (!this.atEnd) {
+      // The start of the line after an empty one affects indentNext
+      const line = this.getLine()
+      if (
+        line === null ||
+        (!line.trim() && this.lineEndPos === this.buffer.length - 1)
+      )
+        return this.setNext('line-start')
+    }
     const ch = this.charAt(0)
     if (ch === '-' || ch === '.') {
       const s = this.peek(3)

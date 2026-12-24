@@ -202,6 +202,18 @@ test.each([
   expect(YAML.parse(source)).toBe(expected);
 });
 
+test.each([
+  ['a: 1\rb: 2\r', { a: 1, b: 2 }],
+  ['- a\r- |\r  b\r  c\r- "d\r  e"\r', ['a', 'b\nc\n', 'd e']],
+  ['# c\ra: 1\r\nb: 2', { a: 1, b: 2 }],
+])('a CR without an LF is a line break in %j', (source, expected) => {
+  expect(YAML.parse(source)).toEqual(expected);
+  const parser = new YAML.Parser();
+  const tokens = [...source].flatMap((char) => [...parser.parse(char, true)]);
+  tokens.push(...parser.parse(''));
+  expect([...new YAML.Composer().compose(tokens)].map((document) => document.toJS())).toEqual([expected]);
+});
+
 test('lines are counted within text that is an error', () => {
   const lineCounter = new YAML.LineCounter();
   YAML.parseDocument('*b "\n  x\n"\n', { lineCounter });

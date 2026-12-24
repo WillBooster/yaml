@@ -11,7 +11,7 @@ describe('scalars', () => {
 
   test('carriage returns in double-quotes', () => {
     const src = '"a\nb\n\rc\n\r\nd\n\r\n\re\n\r\n\r\nf"'
-    expect(YAML.parse(src)).toBe('a b \rc\nd\n\re\n\nf')
+    expect(YAML.parse(src)).toBe('a b\nc\nd\n\ne\n\nf')
   })
 })
 
@@ -34,7 +34,10 @@ aliases:
 
   test('complete file', () => {
     const src = readFileSync(
-      resolve(__dirname, '../../../fixtures/artifacts/prettier-circleci-config.yml'),
+      resolve(
+        __dirname,
+        '../../../fixtures/artifacts/prettier-circleci-config.yml'
+      ),
       'utf8'
     )
     const doc = YAML.parseDocument(src)
@@ -148,7 +151,10 @@ aliases:
 
 test('buffer as source (#459)', () => {
   const buffer = readFileSync(
-    resolve(__dirname, '../../../fixtures/artifacts/prettier-circleci-config.yml')
+    resolve(
+      __dirname,
+      '../../../fixtures/artifacts/prettier-circleci-config.yml'
+    )
   )
   expect(() => YAML.parseDocument(buffer as any)).toThrow(
     'source is not a string'
