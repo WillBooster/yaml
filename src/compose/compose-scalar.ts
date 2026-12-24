@@ -1,6 +1,8 @@
 import { isScalar, SCALAR } from '../nodes/identity.ts'
 import { Scalar } from '../nodes/Scalar.ts'
 import type { BlockScalar, FlowScalar, SourceToken } from '../parse/cst.ts'
+import { CHUNK_LENGTH, copyString } from '../parse/lexer.ts'
+import { resolveString } from '../schema/common/string.ts'
 import type { Schema } from '../schema/Schema.ts'
 import { mayMatchBuiltinTag } from '../schema/tags.ts'
 import type { ScalarTag } from '../schema/types.ts'
@@ -15,10 +17,15 @@ export function composeScalar(
   tagToken: SourceToken | null,
   onError: ComposeErrorHandler
 ) {
-  const { value, type, comment, range } =
+  const resolved =
     token.type === 'block-scalar'
       ? resolveBlockScalar(ctx, token, onError)
       : resolveFlowScalar(token, ctx.options.strict, onError)
+  const { type, comment, range } = resolved
+  let { value } = resolved
+  // The value may consist of slices that keep a much longer token in memory
+  if (token.source.length - value.length > CHUNK_LENGTH)
+    value = copyString(value)
 
   const tagName = tagToken ? resolveTagName(ctx, tagToken, onError) : null
 
@@ -32,7 +39,7 @@ export function composeScalar(
   else tag = ctx.schema[SCALAR]
 
   const scalar =
-    tag === ctx.schema[SCALAR]
+    tag === ctx.schema[SCALAR] && tag.resolve === resolveString
       ? new Scalar<unknown>(value)
       : resolveScalar(ctx, tag, value, tagToken ?? token, onError)
   scalar.range = range

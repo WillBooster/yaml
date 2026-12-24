@@ -92,7 +92,11 @@ function isEmpty(ch: string) {
 }
 
 /** The most that a token may keep in memory in addition to itself */
-const CHUNK_LENGTH = 1024
+export const CHUNK_LENGTH = 1024
+
+/** Joining at least two strings always makes a copy, unlike a slice */
+export const copyString = (str: string) =>
+  [str.slice(0, 1), str.slice(1)].join('')
 
 const hexDigits = new Set('0123456789ABCDEFabcdef')
 const tagChars = new Set(
@@ -429,10 +433,15 @@ export class Lexer {
   }
 
   private parseFlowCollection() {
-    const start = this.pos
+    let start = this.pos
+    let tokenCount = 0
     let nl: number, sp: number
     let indent = -1
     do {
+      if (!this.atEnd && this.atNewline()) {
+        start = this.pos
+        tokenCount = this.tokens.length
+      }
       nl = this.pushNewline()
       if (nl > 0) {
         sp = this.pushSpaces(false)
@@ -446,7 +455,7 @@ export class Lexer {
     if (line === null) {
       // The indent needs to be found again once the line is complete
       this.pos = start
-      this.tokens.length = 0
+      this.tokens.length = tokenCount
       return this.setNext('flow')
     }
     if (
@@ -689,11 +698,7 @@ export class Lexer {
     if (end > this.chunkEnd) {
       this.chunkStart = start
       this.chunkEnd = Math.max(end, start + CHUNK_LENGTH)
-      // Joining at least two strings always makes a copy
-      this.chunk = [
-        this.buffer.slice(start, start + 1),
-        this.buffer.slice(start + 1, this.chunkEnd)
-      ].join('')
+      this.chunk = copyString(this.buffer.slice(start, this.chunkEnd))
     }
     return this.chunk.slice(start - this.chunkStart, end - this.chunkStart)
   }
@@ -769,6 +774,11 @@ export class Lexer {
       }
       return this.pushToIndex(i, false)
     }
+  }
+
+  private atNewline() {
+    const ch = this.charAt(0)
+    return ch === '\n' || (ch === '\r' && this.charAt(1) === '\n')
   }
 
   private pushNewline() {
