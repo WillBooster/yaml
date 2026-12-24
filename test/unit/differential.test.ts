@@ -145,6 +145,13 @@ const knownFalseErrors = new RegExp(
   ].join('|')
 );
 
+/** Errors that upstream reports in addition to a known false one, as it takes the rest of the item for another one. */
+const consequentErrors = new RegExp(
+  ['DUPLICATE_KEY Map keys must be unique', 'MULTILINE_IMPLICIT_KEY Implicit keys need to be on a single line'].join(
+    '|'
+  )
+);
+
 /** Errors that upstream misses. */
 const knownMissedErrors = new RegExp(
   [
@@ -191,15 +198,16 @@ test('parses random input like upstream', () => {
     const actual = readDocuments(YAML, source, options);
     if (expected.errors.length === 0) validCount++;
     const falseErrors = subtract(expected.errors, actual.errors);
-    if (falseErrors.length > 0) {
-      expect(falseErrors.join('\n')).toMatch(knownFalseErrors);
-      continue;
-    }
     const missedErrors = subtract(actual.errors, expected.errors);
-    if (missedErrors.length > 0) {
-      expect(missedErrors.join('\n')).toMatch(knownMissedErrors);
-      continue;
-    }
+    const hasKnownFalseError = falseErrors.some((error) => knownFalseErrors.test(error));
+    expect({
+      source,
+      falseErrors: falseErrors.filter(
+        (error) => !knownFalseErrors.test(error) && !(hasKnownFalseError && consequentErrors.test(error))
+      ),
+      missedErrors: missedErrors.filter((error) => !knownMissedErrors.test(error)),
+    }).toEqual({ source, falseErrors: [], missedErrors: [] });
+    if (falseErrors.length > 0 || missedErrors.length > 0) continue;
     if (!isDeepStrictEqual(actual.values, expected.values)) {
       if (falseYaml11Number.test(source) && (options.version === '1.1' || source.includes('%YAML 1.1'))) continue;
       // The string for a collection as an object key includes its comments, which may belong to another node.
@@ -254,7 +262,9 @@ test('writes parsed documents like upstream, unless that changes their value', (
     if (isDeepStrictEqual(actual, expected)) continue;
     if (!actual) {
       const { errors } = YAML.parseDocument(source, { logLevel: 'silent' });
-      expect(errors.map((error) => `${error.code} ${error.message}`).join('\n')).toMatch(knownMissedErrors);
+      const messages = errors.map((error) => `${error.code} ${error.message}`);
+      expect(messages).not.toEqual([]);
+      expect(messages.filter((message) => !knownMissedErrors.test(message))).toEqual([]);
       continue;
     }
     // Upstream loses the empty lines around some empty nodes, and adds some to an empty document.
