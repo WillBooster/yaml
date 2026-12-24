@@ -223,6 +223,7 @@ describe('malformed input is reported', () => {
     ['text after a commented explicit key', '? a # c\n  b\n', 'MISSING_CHAR'],
     ['a repeated %YAML directive', '%YAML 1.2\n%YAML 1.2\n---\n', 'BAD_DIRECTIVE'],
     ['a repeated %TAG handle', '%TAG !e! !a\n%TAG !e! !b\n---\n', 'BAD_DIRECTIVE'],
+    ['a repeated default %TAG handle', '%TAG !! tag:yaml.org,2002:\n%TAG !! !b\n---\n', 'BAD_DIRECTIVE'],
     ['directives after the last document', 'a\n...\n%YAML 1.2\n', 'MISSING_CHAR'],
   ])('%s', (_name, source, code) => {
     expect(YAML.parseDocument(source).errors.map((error) => error.code)).toEqual([code]);
@@ -237,6 +238,14 @@ describe('malformed input is reported', () => {
     expect(YAML.parse('\u0000', { strict: false })).toBe('\u0000');
     expect(YAML.parse(String.raw`"\0\x1b" # é\u0085`)).toBe('\u0000\u001B');
   });
+
+  test.each(['1.1', '1.2', 'next'] as const)(
+    'a %%TAG handle once in each of several documents with YAML %s',
+    (version) => {
+      const documents = YAML.parseAllDocuments('%TAG !! !a\n--- a\n...\n%TAG !! !b\n--- b\n', { version });
+      expect(documents.flatMap((document) => document.errors)).toEqual([]);
+    }
+  );
 
   test('directives without a document', () => {
     const documents = YAML.parseAllDocuments('%YAML 1.2\n');

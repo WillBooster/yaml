@@ -41,6 +41,9 @@ export class Directives {
    */
   private atNextDocument?: boolean
 
+  /** The handles of the current document's `%TAG` directives */
+  private tagHandles?: Set<string>
+
   constructor(yaml?: Directives['yaml'], tags?: Directives['tags']) {
     this.yaml = Object.assign({}, Directives.defaultYaml, yaml)
     this.tags = Object.assign({}, Directives.defaultTags, tags)
@@ -59,6 +62,7 @@ export class Directives {
    */
   atDocument(): Directives {
     const res = new Directives(this.yaml, this.tags)
+    this.tagHandles = undefined
     switch (this.yaml.version) {
       case '1.1':
         this.atNextDocument = true
@@ -97,11 +101,10 @@ export class Directives {
           if (parts.length < 2) return false
         }
         const [handle, prefix] = parts
-        if (
-          handle in this.tags &&
-          this.tags[handle] !== Directives.defaultTags[handle]
-        )
+        this.tagHandles ??= new Set()
+        if (this.tagHandles.has(handle))
           onError(0, `The ${handle} handle must be set at most once`)
+        this.tagHandles.add(handle)
         this.tags[handle] = prefix
         return true
       }
