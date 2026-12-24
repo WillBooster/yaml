@@ -2,7 +2,6 @@ import { Directives } from '../doc/directives.ts'
 import { Document } from '../doc/Document.ts'
 import type { ErrorCode } from '../errors.ts'
 import { YAMLParseError, YAMLWarning } from '../errors.ts'
-import { isCollection, isPair } from '../nodes/identity.ts'
 import type { ParsedNode, Range } from '../nodes/Node.ts'
 import type {
   DocumentOptions,
@@ -10,7 +9,7 @@ import type {
   SchemaOptions
 } from '../options.ts'
 import type { Token } from '../parse/cst.ts'
-import { composeDoc } from './compose-doc.ts'
+import { composeDoc, getFirstLineNode, prependComment } from './compose-doc.ts'
 import { resolveEnd } from './resolve-end.ts'
 
 type ErrorSource =
@@ -109,14 +108,10 @@ export class Composer<
         doc.comment = doc.comment ? `${doc.comment}\n${comment}` : comment
       } else if (afterEmptyLine || doc.directives.docStart || !dc) {
         doc.commentBefore = comment
-      } else if (isCollection(dc) && !dc.flow && dc.items.length > 0) {
-        let it = dc.items[0]
-        if (isPair(it)) it = it.key
-        const cb = it.commentBefore
-        it.commentBefore = cb ? `${comment}\n${cb}` : comment
       } else {
-        const cb = dc.commentBefore
-        dc.commentBefore = cb ? `${comment}\n${cb}` : comment
+        // Before a tag or anchor, the comment can't be that of the first item
+        const node = dc.tag || dc.anchor ? dc : getFirstLineNode(dc)
+        prependComment(node, comment)
       }
     }
 

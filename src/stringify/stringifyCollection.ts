@@ -67,7 +67,10 @@ function stringifyBlockCollection(
       () => (comment = null),
       () => (chompKeep = true)
     )
-    if (comment) str += lineComment(str, itemIndent, commentString(comment))
+    if (comment) {
+      const lc = lineComment(str, itemIndent, commentString(comment))
+      str = str ? str + lc : lc.replace(/^ /, '')
+    }
     if (chompKeep && comment) chompKeep = false
     lines.push(blockItemPrefix + str)
   }

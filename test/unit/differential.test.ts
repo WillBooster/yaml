@@ -259,10 +259,16 @@ test('writes parsed documents like upstream, unless that changes their value', (
     }
     // Upstream loses the empty lines around some empty nodes, and adds some to an empty document.
     changedSpaceCount++;
-    expect({ source, keepsValue: actual.keepsValue, output: actual.output.replaceAll(/\s+/gu, ' ').trim() }).toEqual({
+    // Upstream moves comments between an anchor or tag of the root collection and its first item.
+    const movesComment = /^(?:---\s+)?[&!].*\n\s*#/mu.test(source);
+    const normalize = (output: string): string[] => {
+      const words = output.trim().split(/\s+/u);
+      return movesComment ? words.toSorted() : words;
+    };
+    expect({ source, keepsValue: actual.keepsValue, output: normalize(actual.output) }).toEqual({
       source,
       keepsValue: true,
-      output: expected.output.replaceAll(/\s+/gu, ' ').trim(),
+      output: normalize(expected.output),
     });
   }
   expect(comparedCount).toBeGreaterThan(2000);

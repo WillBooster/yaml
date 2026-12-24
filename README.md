@@ -50,6 +50,9 @@ Fixed when writing:
 - Empty items of a flow sequence are written as `null`, and a collection with a scalar tag like `!!str` keeps its contents.
 - Tags keep characters that a URI must escape, and an anchor may contain a non-breaking space.
 - Empty lines after an empty value or item keep their place, and writing a document again adds no more of them.
+- Comments before or after the tag or anchor of a block collection at the root stay there, instead of changing places each
+  time.
+- An empty sequence item and its comment have one space between them, as in `- # comment`.
 - Comments no longer get a `#` or spaces inserted after a Unicode line or paragraph separator.
 
 Fixed when reading:
@@ -74,7 +77,9 @@ Faster:
 
 - Parsing typical documents takes about 40% of the CPU instructions that `yaml` 2.9.1 needs in Node.js, and writing them
   about 60%. Long block scalars take about as many as before.
-- A parsed document holds less memory, and values no longer keep parts of the source alive.
+- A parsed document holds less memory.
+- A string from the source, such as a value, comment, or error message, no longer keeps the whole source in memory, but at
+  most 1,024 characters around it.
 - These take linear instead of quadratic time: checking for duplicate keys, resolving aliases, writing repeated objects,
   and reporting many errors on one line.
 - Collections nested as keys of each other take quadratic instead of cubic time.

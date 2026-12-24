@@ -64,13 +64,20 @@ function findTrailingNewlines(list: SourceToken[], indent: number) {
 /**
  * If an empty node is followed by an empty line, remove that line and all after
  * it from `list`, for the next item of its collection or, via `pop()`, of the
- * parent of that.
+ * parent of that. An empty line after a comment on its own line is a part of
+ * the comment, which otherwise would move to the line of the node.
  */
 function splitAtEmptyLine(list: SourceToken[], indent: number) {
   const [first, second] = findTrailingNewlines(list, indent)
   if (second === undefined) return null
   for (let i = first + 1; i < second; ++i)
     if (list[i].type !== 'space') return null
+  let atNewline = false
+  for (let i = 0; i < first; ++i) {
+    if (list[i].type === 'newline') atNewline = true
+    else if (list[i].type === 'comment' && atNewline)
+      return second + 1 < list.length ? list.splice(second + 1) : null
+  }
   return list.splice(first + 1)
 }
 

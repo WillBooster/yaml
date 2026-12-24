@@ -1,3 +1,6 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+
 import { describe, expect, test } from 'vitest';
 import * as YAML from 'yaml';
 
@@ -302,3 +305,45 @@ test.each([
     expect(tokens).toEqual(expected);
   }
 });
+
+test.each([
+  '# c\n!t\n- a\n',
+  '# c\n&x\nk: a\n',
+  '!t\n# c\n- a\n',
+  '# c\n&x !t\n# d\n\n# e\nk: a\n',
+  '---\n!t\n\n# c\n- a\n',
+  '- # c\n- b\n',
+  '- # c\n\n- b\n',
+  '- \n  # c\n\n- b\n',
+  '- - # c\n  - b\n',
+])('the comments of %j stay where they are', (source) => {
+  expect(YAML.parseDocument(source, { logLevel: 'silent' }).toString()).toBe(source);
+});
+
+const text = 'a text that is long enough to be a slice';
+test.each<[string, string, (source: string) => unknown]>([
+  ['plain', `k: ${text}`, (source) => YAML.parse(source).k],
+  ['single-quoted', `k: '${text}'`, (source) => YAML.parse(source).k],
+  ['double-quoted', `k: "${text}"`, (source) => YAML.parse(source).k],
+  ['multiline', `k: ${text}\n  ${text}`, (source) => YAML.parse(source).k],
+  ['block', `k: |-\n  ${text}`, (source) => YAML.parse(source).k],
+  ['key', `${text}: 1`, (source) => Object.keys(YAML.parse(source))[0]],
+  ['comment', `# ${text}\n\nk: 1`, (source) => YAML.parseDocument(source).commentBefore],
+  ['error', `k: "\\q ${text}"`, (source) => YAML.parseDocument(source).errors[0]],
+])('a kept %s does not keep the source in memory', (_, start, getPart) => {
+  const getKeptPart = (i: number): unknown => getPart(`${start}\nfiller: ${`${i} `.repeat(500_000)}\n`);
+  getKeptPart(0);
+  const before = measureHeap();
+  const parts = Array.from({ length: 10 }, (_, i) => getKeptPart(i));
+  // The sources take 10 MB or more
+  expect(measureHeap() - before).toBeLessThan(2_000_000);
+  expect(parts).toHaveLength(10);
+});
+
+function measureHeap(): number {
+  setFlagsFromString('--expose-gc');
+  const collectGarbage = runInNewContext('gc') as () => void;
+  collectGarbage();
+  collectGarbage();
+  return process.memoryUsage().heapUsed;
+}
