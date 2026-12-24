@@ -134,18 +134,20 @@ const stringifyOptions = [
   { version: '1.1' },
 ] satisfies (YAML.ToStringOptions & YAML.DocumentOptions)[] as (YAML.ToStringOptions & YAML.DocumentOptions)[];
 
+/** Upstream adds an empty map item before a flow collection key that follows an empty line or a comment. */
+const itemSplitErrors =
+  /IMPOSSIBLE Map comment with trailing content|MISSING_CHAR Implicit map keys need to be followed by map values/;
+
 /** Errors that upstream reports where the YAML specification has none, or in addition to others. */
 const knownFalseErrors = new RegExp(
   [
-    // Upstream adds an empty map item before a flow collection key that follows an empty line or a comment.
-    'IMPOSSIBLE Map comment with trailing content',
-    'MISSING_CHAR Implicit map keys need to be followed by map values',
+    itemSplitErrors.source,
     // A tab before a document's only scalar is white space rather than indentation.
     'TAB_AS_INDENT Tabs are not allowed as indentation',
   ].join('|')
 );
 
-/** Errors that upstream reports in addition to a known false one, as it takes the rest of the item for another one. */
+/** Errors that upstream reports in addition to `itemSplitErrors`, as it takes the rest of the item for another one. */
 const consequentErrors = new RegExp(
   ['DUPLICATE_KEY Map keys must be unique', 'MULTILINE_IMPLICIT_KEY Implicit keys need to be on a single line'].join(
     '|'
@@ -199,11 +201,14 @@ test('parses random input like upstream', () => {
     if (expected.errors.length === 0) validCount++;
     const falseErrors = subtract(expected.errors, actual.errors);
     const missedErrors = subtract(actual.errors, expected.errors);
-    const hasKnownFalseError = falseErrors.some((error) => knownFalseErrors.test(error));
+    const splitDocuments = new Set(
+      falseErrors.filter((error) => itemSplitErrors.test(error)).map((error) => error.split(':')[0])
+    );
     expect({
       source,
       falseErrors: falseErrors.filter(
-        (error) => !knownFalseErrors.test(error) && !(hasKnownFalseError && consequentErrors.test(error))
+        (error) =>
+          !knownFalseErrors.test(error) && !(consequentErrors.test(error) && splitDocuments.has(error.split(':')[0]))
       ),
       missedErrors: missedErrors.filter((error) => !knownMissedErrors.test(error)),
     }).toEqual({ source, falseErrors: [], missedErrors: [] });
@@ -318,7 +323,7 @@ function readDocuments(
   return {
     errors: documents
       // Upstream miscounts some lines, and reports some positions around an empty node differently.
-      .flatMap((document) => document.errors.map((error) => `${error.code} ${withoutPosition(error.message)}`))
+      .flatMap((document, i) => document.errors.map((error) => `${i}: ${error.code} ${withoutPosition(error.message)}`))
       .toSorted(),
     values: documents.map((document) =>
       document.errors.length > 0 ? undefined : attempt(() => document.toJS(options))

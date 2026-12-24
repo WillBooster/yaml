@@ -64,6 +64,20 @@ test.each([1, 2, 3, 4, 9])('collections as keys and their values are aligned wit
   }
 });
 
+test('an empty key after a key without a value stays a key', () => {
+  const source = '? - a\n? \n: b\nc: d\n';
+  const document = YAML.parseDocument(source);
+  expect(document.toJS({ mapAsMap: true }).size).toBe(3);
+  expect(document.toString()).toBe(source);
+});
+
+test('an empty key after an explicit key with an empty value belongs to the same map', () => {
+  const source = '? - a\n:\n: b\n';
+  const document = YAML.parseDocument(source);
+  expect(document.toJS({ mapAsMap: true }).size).toBe(2);
+  expect(document.toString()).toBe(source);
+});
+
 test('a sequence that became empty is still indented without indentSeq', () => {
   const document = YAML.parseDocument('a:\n\n  - 1\n');
   document.deleteIn(['a', 0]);
@@ -191,6 +205,13 @@ describe('YAML 1.1', () => {
     expect(clone.toString()).toBe('!!omap\n- a: 1\n- b: 2\n');
     document.setIn(['c', 'd'], 3);
     expect(document.getIn(['c', 'd'])).toBe(3);
+  });
+
+  test('the methods of an ordered map work without the object', () => {
+    const { contents } = YAML.parseDocument<YAML.YAMLMap>('!!omap\n- a: 1\n', { version: '1.1' });
+    const { get, set } = contents!;
+    set('b', 2);
+    expect([get('a'), get('b')]).toEqual([1, 2]);
   });
 
   test('a key added to an ordered map comes last, also with sortMapEntries', () => {
@@ -405,6 +426,14 @@ test.each([
   'a: |+\n  b\n\n# c\n',
   'a:\n  b:\n\n# c\n',
   'a: 1\n\n: b\n',
+  'a:\n# c\nb: 1\n',
+  '- \n# c\n- b\n',
+  'a:\n  b:\n# c\nd: 1\n',
+  '- a\n# c\n- \n\n- b\n',
+  '- a\n# c\n- # d\n\n- b\n',
+  'a:\n  b:\n\n# c\n&k : b\n',
+  'a: 1\n# c\n!!null : b\n',
+  '---\n\n: two\n',
 ])('the comments of %j stay where they are', (source) => {
   expect(YAML.parseDocument(source, { logLevel: 'silent' }).toString()).toBe(source);
 });
@@ -415,6 +444,27 @@ test.each(['a:\n  b:\n    # c\n\n# d\n---\ne: 1\n', '- \n  # c\n\n# d\n---\ne\n'
     expect(YAML.parseAllDocuments(source).map(String).join('')).toBe(source);
   }
 );
+
+test.each([
+  ['---\n?\n\n: b\n', '---\n\n: b\n'],
+  ['a:\n  ?\n\n  : b\n', 'a:\n\n  : b\n'],
+])('an empty line after the first explicit key in %j is kept', (source, expected) => {
+  expect(YAML.parseDocument(source).toString()).toBe(expected);
+  expect(YAML.parseDocument(expected).toString()).toBe(expected);
+});
+
+test.each(['a:\n\n# d\n', 'a:\r\n  b:\r\n\r\n# d\r\n', '- \n\n# d\n'])(
+  'the range of %j covers the source',
+  (source) => {
+    expect(YAML.parseDocument(source).range[2]).toBe(source.length);
+  }
+);
+
+test('a comment after a sequence with the indent of its key belongs to the next key', () => {
+  const document = YAML.parseDocument('k:\n  a:\n  - \n\n  # x\n  b: 1\n');
+  expect(document.toString({ indentSeq: false })).toBe('k:\n  a:\n  - \n\n  # x\n  b: 1\n');
+  expect(document.toString()).toBe('k:\n  a:\n    - \n\n  # x\n  b: 1\n');
+});
 
 const text = 'a text that is long enough to be a slice';
 test.each<[string, string, (source: string) => unknown]>([
