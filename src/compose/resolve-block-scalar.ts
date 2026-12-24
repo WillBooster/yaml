@@ -201,13 +201,16 @@ function parseBlockScalarHeader(
 
 /** @returns Array of lines split up as `[indent, content]` */
 function splitLines(source: string) {
-  const split = source.split(/\n( *)/)
-  const first = split[0]
-  const m = first.match(/^( *)/)
-  const line0: [string, string] = m?.[1]
-    ? [m[1], first.slice(m[1].length)]
-    : ['', first]
-  const lines = [line0]
-  for (let i = 1; i < split.length; i += 2) lines.push([split[i], split[i + 1]])
+  const lines: [string, string][] = []
+  let start = 0
+  let nl: number
+  do {
+    nl = source.indexOf('\n', start)
+    const end = nl === -1 ? source.length : nl
+    let i = start
+    while (source[i] === ' ') ++i
+    lines.push([source.slice(start, i), source.slice(i, end)])
+    start = end + 1
+  } while (nl !== -1)
   return lines
 }
