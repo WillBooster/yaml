@@ -1,5 +1,8 @@
 import { Scalar } from '../../nodes/Scalar.ts'
-import { stringifyNumber } from '../../stringify/stringifyNumber.ts'
+import {
+  addFraction,
+  stringifyNumber
+} from '../../stringify/stringifyNumber.ts'
 import type { ScalarTag } from '../types.ts'
 
 export const floatNaN: ScalarTag = {
@@ -21,11 +24,13 @@ export const floatExp: ScalarTag = {
   default: true,
   tag: 'tag:yaml.org,2002:float',
   format: 'EXP',
-  test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
+  test: /^[-+]?(?:[0-9][0-9_]*\.[0-9_]*|\._*[0-9][0-9_]*)[eE][-+][0-9]+$/,
   resolve: (str: string) => parseFloat(str.replace(/_/g, '')),
   stringify(node) {
     const num = Number(node.value)
-    return isFinite(num) ? num.toExponential() : stringifyNumber(node, '1.1')
+    return isFinite(num)
+      ? addFraction(num.toExponential())
+      : stringifyNumber(node, '1.1')
   }
 }
 
@@ -33,7 +38,7 @@ export const float: ScalarTag = {
   identify: value => typeof value === 'number',
   default: true,
   tag: 'tag:yaml.org,2002:float',
-  test: /^[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*$/,
+  test: /^[-+]?(?:[0-9][0-9_]*\.[0-9_]*|\._*[0-9][0-9_]*)$/,
   resolve(str: string) {
     const node = new Scalar(parseFloat(str.replace(/_/g, '')))
     const dot = str.indexOf('.')

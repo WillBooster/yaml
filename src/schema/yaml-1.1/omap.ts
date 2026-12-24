@@ -11,16 +11,16 @@ import { createPairs, resolvePairs } from './pairs.ts'
 export class YAMLOMap extends YAMLSeq {
   static tag = 'tag:yaml.org,2002:omap'
 
-  constructor() {
-    super()
+  constructor(schema?: Schema) {
+    super(schema)
     this.tag = YAMLOMap.tag
   }
 
-  add: typeof YAMLMap.prototype.add = YAMLMap.prototype.add.bind(this)
-  delete: typeof YAMLMap.prototype.delete = YAMLMap.prototype.delete.bind(this)
-  get: typeof YAMLMap.prototype.get = YAMLMap.prototype.get.bind(this)
-  has: typeof YAMLMap.prototype.has = YAMLMap.prototype.has.bind(this)
-  set: typeof YAMLMap.prototype.set = YAMLMap.prototype.set.bind(this)
+  declare add: typeof YAMLMap.prototype.add
+  declare delete: typeof YAMLMap.prototype.delete
+  declare get: typeof YAMLMap.prototype.get
+  declare has: typeof YAMLMap.prototype.has
+  declare set: typeof YAMLMap.prototype.set
 
   /**
    * If `ctx` is given, the return type is actually `Map<unknown, unknown>`,
@@ -51,11 +51,19 @@ export class YAMLOMap extends YAMLSeq {
     ctx: CreateNodeContext
   ): YAMLOMap {
     const pairs = createPairs(schema, iterable, ctx)
-    const omap = new this()
+    const omap = new this(schema)
     omap.items = pairs.items
     return omap
   }
 }
+
+// On the prototype rather than bound to an instance, for the sake of clone()
+for (const name of ['add', 'delete', 'get', 'has', 'set'] as const)
+  Object.defineProperty(YAMLOMap.prototype, name, {
+    value: YAMLMap.prototype[name],
+    configurable: true,
+    writable: true
+  })
 
 export const omap: CollectionTag = {
   collection: 'seq',
@@ -76,7 +84,7 @@ export const omap: CollectionTag = {
         }
       }
     }
-    return Object.assign(new YAMLOMap(), pairs)
+    return Object.assign(new YAMLOMap(seq.schema), pairs)
   },
   createNode: (schema, iterable, ctx) => YAMLOMap.from(schema, iterable, ctx)
 }

@@ -115,7 +115,8 @@ export const set: CollectionTag = {
   createNode: (schema, iterable, ctx) => YAMLSet.from(schema, iterable, ctx),
   resolve(map, onError) {
     if (isMap(map)) {
-      if (map.hasAllNullValues(true)) return Object.assign(new YAMLSet(), map)
+      if (map.hasAllNullValues(true))
+        return Object.assign(new YAMLSet(map.schema), map)
       else onError('Set items must all have null values')
     } else onError('Expected a mapping for this tag')
     return map

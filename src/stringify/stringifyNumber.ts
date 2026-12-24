@@ -29,5 +29,8 @@ export function stringifyNumber(
     let d = minFractionDigits - (n.length - i - 1)
     while (d-- > 0) n += '0'
   }
-  return n
+  return version === '1.1' ? addFraction(n) : n
 }
+
+/** YAML 1.1 requires a `.` in a float with an exponent. */
+export const addFraction = (str: string) => str.replace(/^(-?\d+)e/, '$1.0e')

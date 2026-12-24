@@ -14,7 +14,7 @@ function intResolve(
 ) {
   const sign = str[0]
   if (sign === '-' || sign === '+') offset += 1
-  str = str.substring(offset).replace(/_/g, '')
+  str = str.substring(offset).replace(/_/g, '') || '0'
   if (intAsBigInt) {
     switch (radix) {
       case 2:
@@ -69,7 +69,7 @@ export const int: ScalarTag = {
   identify: intIdentify,
   default: true,
   tag: 'tag:yaml.org,2002:int',
-  test: /^[-+]?[0-9][0-9_]*$/,
+  test: /^[-+]?(?:0|[1-9][0-9_]*)$/,
   resolve: (str: string, _onError: unknown, opt: ParseOptions) =>
     intResolve(str, 0, 10, opt),
   stringify: node => stringifyNumber(node, '1.1')
