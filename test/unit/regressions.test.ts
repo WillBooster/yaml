@@ -78,6 +78,31 @@ test('binary data is written with any line width', () => {
   }
 });
 
+test('the test of a built-in tag may be replaced', () => {
+  const tag = new YAML.Schema({ schema: 'core' }).tags.find((tag) => tag.tag === 'tag:yaml.org,2002:bool');
+  const boolTag = tag as YAML.ScalarTag;
+  const originalTest = boolTag.test;
+  boolTag.test = /^(?:true|enabled)$/;
+  try {
+    expect(YAML.parse('enabled')).toBe(false);
+    expect(YAML.stringify('enabled')).toBe('"enabled"\n');
+  } finally {
+    boolTag.test = originalTest;
+  }
+});
+
+test('looking up a key does not read properties of other keys', () => {
+  const map = new YAML.YAMLMap();
+  const key = {
+    get value() {
+      throw new Error('unavailable');
+    },
+  };
+  map.set(key, 1);
+  expect(map.has('x')).toBe(false);
+  expect(map.get(key)).toBe(1);
+});
+
 test('negative zero keeps its sign in the JSON schema', () => {
   expect(YAML.parse(YAML.stringify(-0, { schema: 'json' }), { schema: 'json' })).toBe(-0);
 });

@@ -26,9 +26,8 @@ export function findPair<K = unknown, V = unknown>(
     // As this is called for each change, check the least first
     const ik = it?.key
     if (
-      (ik === key || ik === k || (ik as Scalar | undefined)?.value === k) &&
-      isPair(it) &&
-      (ik === key || ik === k || isScalar(ik))
+      (ik === key || ik === k || (isScalar(ik) && ik.value === k)) &&
+      isPair(it)
     )
       return it
   }
