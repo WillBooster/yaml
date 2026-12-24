@@ -89,6 +89,23 @@ function getFirstKeyStartProps(prev: SourceToken[]) {
   return prev.splice(i, prev.length)
 }
 
+/**
+ * Most lists of tokens stay short, but pushing to an array reserves space for
+ * at least 16 more items in V8. Note: May modify input array
+ */
+function addToken(list: SourceToken[], token: SourceToken) {
+  switch (list.length) {
+    case 0:
+      return [token]
+    case 1:
+      return [list[0], token]
+    case 2:
+      return [list[0], list[1], token]
+  }
+  list.push(token)
+  return list
+}
+
 function arrayPushArray(target: SourceToken[], source: SourceToken[]) {
   // May exhaust call stack with large `source` array
   if (source.length < 1e5) Array.prototype.push.apply(target, source)
@@ -540,9 +557,9 @@ export class Parser {
           if (last?.type === 'comment') end?.push(this.sourceToken)
           else map.items.push({ start: [this.sourceToken] })
         } else if (it.sep) {
-          it.sep.push(this.sourceToken)
+          it.sep = addToken(it.sep, this.sourceToken)
         } else {
-          it.start.push(this.sourceToken)
+          it.start = addToken(it.start, this.sourceToken)
         }
         return
       case 'space':
@@ -550,7 +567,7 @@ export class Parser {
         if (it.value) {
           map.items.push({ start: [this.sourceToken] })
         } else if (it.sep) {
-          it.sep.push(this.sourceToken)
+          it.sep = addToken(it.sep, this.sourceToken)
         } else {
           if (this.atIndentedComment(it.start, map.indent)) {
             const prev = map.items[map.items.length - 2]
@@ -562,7 +579,7 @@ export class Parser {
               return
             }
           }
-          it.start.push(this.sourceToken)
+          it.start = addToken(it.start, this.sourceToken)
         }
         return
     }
@@ -604,15 +621,15 @@ export class Parser {
             map.items.push({ start })
             this.onKeyLine = true
           } else if (it.sep) {
-            it.sep.push(this.sourceToken)
+            it.sep = addToken(it.sep, this.sourceToken)
           } else {
-            it.start.push(this.sourceToken)
+            it.start = addToken(it.start, this.sourceToken)
           }
           return
 
         case 'explicit-key-ind':
           if (!it.sep && !it.explicitKey) {
-            it.start.push(this.sourceToken)
+            it.start = addToken(it.start, this.sourceToken)
             it.explicitKey = true
           } else if (atNextItem || it.value) {
             start.push(this.sourceToken)
@@ -673,7 +690,7 @@ export class Parser {
               // Not actually at next item
               it.sep = it.sep.concat(start, this.sourceToken)
             } else {
-              it.sep.push(this.sourceToken)
+              it.sep = addToken(it.sep, this.sourceToken)
             }
           } else {
             if (!it.sep) {
@@ -688,7 +705,7 @@ export class Parser {
                 items: [{ start: [], key: null, sep: [this.sourceToken] }]
               })
             } else {
-              it.sep.push(this.sourceToken)
+              it.sep = addToken(it.sep, this.sourceToken)
             }
           }
           this.onKeyLine = true
@@ -753,7 +770,7 @@ export class Parser {
           const last = Array.isArray(end) ? end[end.length - 1] : undefined
           if (last?.type === 'comment') end?.push(this.sourceToken)
           else seq.items.push({ start: [this.sourceToken] })
-        } else it.start.push(this.sourceToken)
+        } else it.start = addToken(it.start, this.sourceToken)
         return
       case 'space':
       case 'comment':
@@ -769,19 +786,19 @@ export class Parser {
               return
             }
           }
-          it.start.push(this.sourceToken)
+          it.start = addToken(it.start, this.sourceToken)
         }
         return
       case 'anchor':
       case 'tag':
         if (it.value || this.indent <= seq.indent) break
-        it.start.push(this.sourceToken)
+        it.start = addToken(it.start, this.sourceToken)
         return
       case 'seq-item-ind':
         if (this.indent !== seq.indent) break
         if (it.value || includesToken(it.start, 'seq-item-ind'))
           seq.items.push({ start: [this.sourceToken] })
-        else it.start.push(this.sourceToken)
+        else it.start = addToken(it.start, this.sourceToken)
         return
     }
     if (this.indent > seq.indent) {
@@ -808,13 +825,13 @@ export class Parser {
         case 'comma':
         case 'explicit-key-ind':
           if (!it || it.sep) fc.items.push({ start: [this.sourceToken] })
-          else it.start.push(this.sourceToken)
+          else it.start = addToken(it.start, this.sourceToken)
           return
 
         case 'map-value-ind':
           if (!it || it.value)
             fc.items.push({ start: [], key: null, sep: [this.sourceToken] })
-          else if (it.sep) it.sep.push(this.sourceToken)
+          else if (it.sep) it.sep = addToken(it.sep, this.sourceToken)
           else Object.assign(it, { key: null, sep: [this.sourceToken] })
           return
 
@@ -824,8 +841,8 @@ export class Parser {
         case 'anchor':
         case 'tag':
           if (!it || it.value) fc.items.push({ start: [this.sourceToken] })
-          else if (it.sep) it.sep.push(this.sourceToken)
-          else it.start.push(this.sourceToken)
+          else if (it.sep) it.sep = addToken(it.sep, this.sourceToken)
+          else it.start = addToken(it.start, this.sourceToken)
           return
 
         case 'alias':
