@@ -37,6 +37,8 @@ function checkControlChars(
   source: string,
   docs: { errors: YAMLParseError[]; end: number }[]
 ) {
+  // Scanning without the global flag is faster
+  if (!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(source)) return
   const re = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g
   let match = re.exec(source)
   for (let i = 0; match && i < docs.length; ++i) {

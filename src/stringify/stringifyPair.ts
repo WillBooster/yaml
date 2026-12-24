@@ -113,6 +113,7 @@ export function stringifyPair(
     !ctx.inFlow &&
     !explicitKey &&
     isSeq(value) &&
+    value.items.length > 0 &&
     !value.flow &&
     !value.tag &&
     !value.anchor

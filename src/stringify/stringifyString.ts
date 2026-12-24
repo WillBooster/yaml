@@ -49,10 +49,12 @@ function lineLengthOverLimit(
 }
 
 function doubleQuotedString(value: string, ctx: StringifyContext) {
-  const json = JSON.stringify(value).replace(
-    /[\x7f-\x9f\uFFFE\uFFFF]/g, // not printable in YAML
-    ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
-  )
+  let json = JSON.stringify(value)
+  if (/[\x7f-\x9f\uFFFE\uFFFF]/.test(json))
+    json = json.replace(
+      /[\x7f-\x9f\uFFFE\uFFFF]/g, // not printable in YAML
+      ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+    )
   if (ctx.options.doubleQuotedAsJSON) return json
 
   const { implicitKey } = ctx
@@ -60,7 +62,8 @@ function doubleQuotedString(value: string, ctx: StringifyContext) {
   const indent = ctx.indent || (containsDocumentMarker(value) ? '  ' : '')
   let str = ''
   let start = 0
-  for (let i = 0, ch = json[i]; ch; ch = json[++i]) {
+  // Nothing before the first escape needs to be changed, except for a space
+  for (let i = json.indexOf('\\') - 1, ch = json[i]; ch; ch = json[++i]) {
     if (ch === ' ' && json[i + 1] === '\\' && json[i + 2] === 'n') {
       // space before newline needs to be escaped to not be folded
       str += json.slice(start, i) + '\\ '

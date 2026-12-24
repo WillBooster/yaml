@@ -61,6 +61,12 @@ test.each([1, 2, 3, 4, 9])('collections as keys and their values are aligned wit
   }
 });
 
+test('a sequence that became empty is still indented without indentSeq', () => {
+  const document = YAML.parseDocument('a:\n\n  - 1\n');
+  document.deleteIn(['a', 0]);
+  expect(YAML.parse(document.toString({ indentSeq: false }))).toEqual({ a: [] });
+});
+
 test('binary data is written with any line width', () => {
   const value = { a: Buffer.from('some binary data') };
   for (const lineWidth of [0, 5, 80]) {
