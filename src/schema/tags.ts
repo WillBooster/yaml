@@ -25,15 +25,14 @@ const schemas = new Map<string, Array<CollectionTag | ScalarTag>>([
   ['yaml-1.1', yaml11]
 ])
 
-const builtinTags = new Set<CollectionTag | ScalarTag>([
-  ...core,
-  ...yaml11,
-  merge
-])
+// Users may replace the test of a built-in tag
+const builtinTests = new Set(
+  [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
+)
 
 /** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
 export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
-  tags.every(tag => !tag.default || !tag.test || builtinTags.has(tag))
+  tags.every(tag => !tag.default || !tag.test || builtinTests.has(tag.test))
 
 /**
  * A single check to avoid testing most strings with each of the tags.
