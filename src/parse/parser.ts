@@ -61,27 +61,32 @@ function findTrailingNewlines(list: SourceToken[], indent: number) {
   return nl
 }
 
-/** @returns `true` if `list[i]` starts a line with a comment */
-function isCommentLine(list: SourceToken[], i: number) {
+/**
+ * If the line after an empty node is a comment that is not a part of it, remove
+ * that line and all after it from `list`.
+ */
+function splitAtComment(list: SourceToken[], indent: number) {
+  const [first] = findTrailingNewlines(list, indent)
+  if (first === undefined) return null
+  let i = first + 1
   while (list[i]?.type === 'space') ++i
-  return list[i]?.type === 'comment'
+  return list[i]?.type === 'comment' ? list.splice(first + 1) : null
 }
 
 /**
- * If an empty node is followed by an empty line, or a comment that is not a
- * part of it, remove that line and all after it from `list`, for the next item
- * of its collection or, via `pop()`, of the parent of that. An empty line after a comment on its own line is a part of
+ * If an empty node is followed by an empty line, remove that line and all after
+ * it from `list`, for the next item of its collection or, via `pop()`, of the
+ * parent of that. An empty line after a comment on its own line is a part of
  * the comment, which otherwise would move to the line of the node.
  */
 function splitAtEmptyLine(list: SourceToken[], indent: number) {
   const [first, second] = findTrailingNewlines(list, indent)
-  if (first === undefined) return null
-  if (isCommentLine(list, first + 1)) return list.splice(first + 1)
   if (second === undefined) return null
   for (let i = first + 1; i < second; ++i)
     if (list[i].type !== 'space') return null
   let atNewline = false
-  for (let i = 0; i < first; ++i) {
+  const indicator = list.findIndex(st => st.type === 'seq-item-ind')
+  for (let i = indicator + 1; i < first; ++i) {
     const { type } = list[i]
     if (type === 'newline') atNewline = true
     else if (type === 'comment' && atNewline)
@@ -428,8 +433,10 @@ export class Parser {
     const isSeqItem =
       top.type === 'block-seq' && includesToken(it.start, 'seq-item-ind')
     const list = isSeqItem ? it.start : it.sep
-    if (!list || (onlyComment && !list.some(isRootComment))) return
-    const start = splitAtEmptyLine(list, indent)
+    if (!list) return
+    let start = splitAtComment(list, top.indent)
+    if (!start && (!onlyComment || list.some(isRootComment)))
+      start = splitAtEmptyLine(list, indent)
     if (start) top.items.push({ start })
   }
 
@@ -688,10 +695,10 @@ export class Parser {
       // For empty nodes, assign newline-separated not indented empty tokens to following node
       let start: SourceToken[] = []
       if (atNextItem && it.sep && !it.value) {
-        const [first, second] = findTrailingNewlines(it.sep, map.indent)
-        if (first !== undefined && isCommentLine(it.sep, first + 1))
-          start = it.sep.splice(first + 1)
-        else if (second !== undefined) start = it.sep.splice(second)
+        const [, second] = findTrailingNewlines(it.sep, map.indent)
+        start =
+          splitAtComment(it.sep, map.indent) ??
+          (second === undefined ? [] : it.sep.splice(second))
       }
 
       switch (this.type) {
