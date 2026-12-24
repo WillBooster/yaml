@@ -37,11 +37,11 @@ function stringifyBlockCollection(
     indent,
     options: { commentString }
   } = ctx
-  const itemCtx = Object.assign({}, ctx, {
+  const itemCtx = {
+    ...ctx,
     blockIndentSize: itemIndent.length - indent.length,
-    indent: itemIndent,
-    type: null
-  })
+    indent: itemIndent
+  }
 
   let chompKeep = false // flag for the preceding node's status
   const lines: string[] = []
@@ -103,11 +103,7 @@ function stringifyFlowCollection(
     options: { commentString }
   } = ctx
   itemIndent += indentStep
-  const itemCtx = Object.assign({}, ctx, {
-    indent: itemIndent,
-    inFlow: true,
-    type: null
-  })
+  const itemCtx = { ...ctx, indent: itemIndent, inFlow: true }
 
   let reqNewline = false
   let linesAtValue = 0

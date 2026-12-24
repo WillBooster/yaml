@@ -32,7 +32,6 @@ export class Pair<K = unknown, V = unknown> {
   declare srcToken?: CollectionItem
 
   constructor(key: K, value: V | null = null) {
-    Object.defineProperty(this, NODE_TYPE, { value: PAIR })
     this.key = key
     this.value = value
   }
@@ -59,3 +58,5 @@ export class Pair<K = unknown, V = unknown> {
       : JSON.stringify(this)
   }
 }
+
+Object.defineProperty(Pair.prototype, NODE_TYPE, { value: PAIR })

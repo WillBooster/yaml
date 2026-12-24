@@ -99,13 +99,21 @@ function getTagObject(tags: Array<ScalarTag | CollectionTag>, item: Node) {
   let obj: unknown
   if (isScalar(item)) {
     obj = item.value
-    let match = tags.filter(t => t.identify?.(obj))
-    if (match.length > 1) {
-      const testMatch = match.filter(t => t.test)
-      if (testMatch.length > 0) match = testMatch
+    // Prefer tags with a test, then with the same format, and then with none
+    let hasTest = false
+    let sameFormat = false
+    for (const t of tags) {
+      if (!t.identify?.(obj) || (hasTest && !t.test)) continue
+      if (!hasTest && t.test) {
+        hasTest = true
+        sameFormat = false
+        tagObj = undefined
+      }
+      if (!sameFormat && t.format === item.format) {
+        sameFormat = true
+        tagObj = t
+      } else if (!t.format) tagObj ??= t
     }
-    tagObj =
-      match.find(t => t.format === item.format) ?? match.find(t => !t.format)
   } else {
     obj = item
     tagObj = tags.find(t => t.nodeClass && obj instanceof t.nodeClass)

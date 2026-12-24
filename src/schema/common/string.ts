@@ -7,7 +7,11 @@ export const string: ScalarTag = {
   tag: 'tag:yaml.org,2002:str',
   resolve: str => str,
   stringify(item, ctx, onComment, onChompKeep) {
-    ctx = Object.assign({ actualString: true }, ctx)
-    return stringifyString(item, ctx, onComment, onChompKeep)
+    return stringifyString(
+      item,
+      { ...ctx, actualString: ctx.actualString ?? true },
+      onComment,
+      onChompKeep
+    )
   }
 }

@@ -37,12 +37,13 @@ export function stringifyPair(
         ? key.type === Scalar.BLOCK_FOLDED || key.type === Scalar.BLOCK_LITERAL
         : typeof key === 'object'))
 
-  ctx = Object.assign({}, ctx, {
+  ctx = {
+    ...ctx,
     allNullValues: false,
     blockIndentSize: indentStep.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
     indent: indent + indentStep
-  })
+  }
   let keyCommentDone = false
   let chompKeep = false
   let str = stringify(

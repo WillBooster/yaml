@@ -5,7 +5,7 @@ import {
   isNode,
   isPair,
   isScalar,
-  NODE_TYPE
+  type NODE_TYPE
 } from './identity.ts'
 import { NodeBase } from './Node.ts'
 
@@ -60,8 +60,8 @@ export abstract class Collection extends NodeBase {
    */
   declare flow?: boolean
 
-  constructor(type: symbol, schema?: Schema) {
-    super(type)
+  constructor(schema?: Schema) {
+    super()
     Object.defineProperty(this, 'schema', {
       value: schema,
       configurable: true,

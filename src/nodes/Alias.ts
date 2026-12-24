@@ -3,7 +3,7 @@ import type { Document } from '../doc/Document.ts'
 import type { FlowScalar } from '../parse/cst.ts'
 import type { StringifyContext } from '../stringify/stringify.ts'
 import { getAliasResolveCache } from './aliasResolveCache.ts'
-import { ALIAS, isAlias, isCollection, isPair } from './identity.ts'
+import { ALIAS, isAlias, isCollection, isPair, NODE_TYPE } from './identity.ts'
 import type { Range } from './Node.ts'
 import { NodeBase } from './Node.ts'
 import type { Scalar } from './Scalar.ts'
@@ -25,13 +25,8 @@ export class Alias extends NodeBase {
   declare anchor?: never
 
   constructor(source: string) {
-    super(ALIAS)
+    super()
     this.source = source
-    Object.defineProperty(this, 'tag', {
-      set() {
-        throw new Error('Alias nodes cannot have tags')
-      }
-    })
   }
 
   /**
@@ -114,6 +109,13 @@ export class Alias extends NodeBase {
     return src
   }
 }
+
+Object.defineProperty(Alias.prototype, NODE_TYPE, { value: ALIAS })
+Object.defineProperty(Alias.prototype, 'tag', {
+  set() {
+    throw new Error('Alias nodes cannot have tags')
+  }
+})
 
 function getAliasCount(doc: Document, node: unknown, ctx: ToJSContext): number {
   if (isAlias(node)) {

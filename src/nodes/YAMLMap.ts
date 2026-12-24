@@ -5,7 +5,7 @@ import { stringifyCollection } from '../stringify/stringifyCollection.ts'
 import type { CreateNodeContext } from '../util.ts'
 import { addPairToJSMap } from './addPairToJSMap.ts'
 import { Collection } from './Collection.ts'
-import { isPair, isScalar, MAP } from './identity.ts'
+import { isPair, isScalar, MAP, NODE_TYPE } from './identity.ts'
 import type { ParsedNode, Range } from './Node.ts'
 import { createPair, Pair } from './Pair.ts'
 import type { Scalar } from './Scalar.ts'
@@ -50,7 +50,7 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
   items: Pair<K, V>[] = []
 
   constructor(schema?: Schema) {
-    super(MAP, schema)
+    super(schema)
   }
 
   /**
@@ -161,7 +161,7 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
         )
     }
     if (!ctx.allNullValues && this.hasAllNullValues(false))
-      ctx = Object.assign({}, ctx, { allNullValues: true })
+      ctx = { ...ctx, allNullValues: true }
     return stringifyCollection(this, ctx, {
       blockItemPrefix: '',
       flowChars: { start: '{', end: '}' },
@@ -171,3 +171,5 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
     })
   }
 }
+
+Object.defineProperty(YAMLMap.prototype, NODE_TYPE, { value: MAP })
