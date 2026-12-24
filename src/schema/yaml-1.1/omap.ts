@@ -14,6 +14,7 @@ export class YAMLOMap extends YAMLSeq {
   constructor(schema?: Schema) {
     super(schema)
     this.tag = YAMLOMap.tag
+    bindMapMethods(this)
   }
 
   declare add: typeof YAMLMap.prototype.add
@@ -21,6 +22,12 @@ export class YAMLOMap extends YAMLSeq {
   declare get: typeof YAMLMap.prototype.get
   declare has: typeof YAMLMap.prototype.has
   declare set: typeof YAMLMap.prototype.set
+
+  clone(schema?: Schema): YAMLOMap {
+    const copy = super.clone(schema) as YAMLOMap
+    bindMapMethods(copy)
+    return copy
+  }
 
   /**
    * If `ctx` is given, the return type is actually `Map<unknown, unknown>`,
@@ -57,13 +64,14 @@ export class YAMLOMap extends YAMLSeq {
   }
 }
 
-// On the prototype rather than bound to an instance, for the sake of clone()
-for (const name of ['add', 'delete', 'get', 'has', 'set'] as const)
-  Object.defineProperty(YAMLOMap.prototype, name, {
-    value: YAMLMap.prototype[name],
-    configurable: true,
-    writable: true
-  })
+function bindMapMethods(omap: YAMLOMap) {
+  const { add, delete: del, get, has, set } = YAMLMap.prototype
+  omap.add = add.bind(omap)
+  omap.delete = del.bind(omap)
+  omap.get = get.bind(omap) as typeof get
+  omap.has = has.bind(omap)
+  omap.set = set.bind(omap)
+}
 
 export const omap: CollectionTag = {
   collection: 'seq',
