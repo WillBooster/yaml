@@ -1,7 +1,6 @@
 import type { Document } from '../doc/Document.ts'
-import { visit } from '../visit.ts'
 import type { Alias } from './Alias.ts'
-import { hasAnchor, isAlias } from './identity.ts'
+import { hasAnchor, isAlias, isCollection, isPair } from './identity.ts'
 import type { Node } from './Node.ts'
 import type { Scalar } from './Scalar.ts'
 import type { ToJSContext } from './toJS.ts'
@@ -29,13 +28,20 @@ export function getAliasResolveCache(
   if (ctx?.aliasResolveCache) return ctx.aliasResolveCache
   const lastAnchors: AliasResolveCache['lastAnchors'] = new Map()
   const targets: AliasResolveCache['targets'] = new Map()
-  visit(doc, {
-    Node: (_key: unknown, node: Node) => {
-      if (isAlias(node)) {
-        if (!targets.has(node)) targets.set(node, lastAnchors.get(node.source))
-      } else if (hasAnchor(node)) lastAnchors.set(node.anchor!, node)
+  // Much faster than visit(), which keeps track of the path of each node
+  const addNode = (node: unknown) => {
+    if (isAlias(node)) {
+      if (!targets.has(node)) targets.set(node, lastAnchors.get(node.source))
+      return
     }
-  })
+    if (hasAnchor(node)) lastAnchors.set(node.anchor!, node)
+    if (isCollection(node)) for (const item of node.items) addNode(item)
+    else if (isPair(node)) {
+      addNode(node.key)
+      addNode(node.value)
+    }
+  }
+  addNode(doc.contents)
   const cache: AliasResolveCache = {
     countVersion: 0,
     lastAnchors,

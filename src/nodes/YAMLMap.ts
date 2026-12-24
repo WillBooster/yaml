@@ -23,10 +23,14 @@ export function findPair<K = unknown, V = unknown>(
 ): Pair<K, V> | undefined {
   const k = isScalar(key) ? key.value : key
   for (const it of items) {
-    if (isPair(it)) {
-      if (it.key === key || it.key === k) return it
-      if (isScalar(it.key) && it.key.value === k) return it
-    }
+    // As this is called for each change, check the least first
+    const ik = it?.key
+    if (
+      (ik === key || ik === k || (ik as Scalar | undefined)?.value === k) &&
+      isPair(it) &&
+      (ik === key || ik === k || isScalar(ik))
+    )
+      return it
   }
   return undefined
 }
