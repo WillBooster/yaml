@@ -91,6 +91,9 @@ function isEmpty(ch: string) {
   }
 }
 
+/** The most that a token may keep in memory in addition to itself */
+const CHUNK_LENGTH = 1024
+
 const hexDigits = new Set('0123456789ABCDEFabcdef')
 const tagChars = new Set(
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-#;/?:@&=+$_.!~*'()"
@@ -137,6 +140,11 @@ export class Lexer {
 
   /** Current input */
   private buffer = ''
+
+  /** A copy of `buffer` from `chunkStart` to `chunkEnd` */
+  private chunk = ''
+  private chunkStart = 0
+  private chunkEnd = 0
 
   /**
    * Flag noting whether the map value indicator : can immediately follow this
@@ -203,6 +211,7 @@ export class Lexer {
         this.atEnd ? /\r(?!\n)/g : /\r(?=[^\n])/g,
         '\n'
       )
+    this.chunkEnd = 0
     let next: State | null = this.next ?? 'stream'
     // A block scalar may be empty, but its token is still required
     while (
@@ -269,6 +278,7 @@ export class Lexer {
 
   private setNext(state: State) {
     this.buffer = this.buffer.substring(this.pos)
+    this.chunkEnd = 0
     this.pos = 0
     this.lineEndPos = null
     this.next = state
@@ -670,9 +680,27 @@ export class Lexer {
     return inFlow ? 'flow' : 'doc'
   }
 
+  /**
+   * JavaScript engines implement a slice as a reference to the whole string, so
+   * a slice of `buffer` would keep all of it in memory for as long as any part
+   * of the result is used. Slice a copy of a small part of it instead.
+   */
+  private slice(start: number, end: number) {
+    if (end > this.chunkEnd) {
+      this.chunkStart = start
+      this.chunkEnd = Math.max(end, start + CHUNK_LENGTH)
+      // Joining at least two strings always makes a copy
+      this.chunk = [
+        this.buffer.slice(start, start + 1),
+        this.buffer.slice(start + 1, this.chunkEnd)
+      ].join('')
+    }
+    return this.chunk.slice(start - this.chunkStart, end - this.chunkStart)
+  }
+
   private pushCount(n: number) {
     if (n > 0) {
-      this.tokens.push(this.buffer.substr(this.pos, n))
+      this.tokens.push(this.slice(this.pos, this.pos + n))
       this.pos += n
       return n
     }
@@ -680,7 +708,7 @@ export class Lexer {
   }
 
   private pushToIndex(i: number, allowEmpty: boolean) {
-    const s = this.buffer.slice(this.pos, i)
+    const s = this.slice(this.pos, i)
     if (s) {
       this.tokens.push(s)
       this.pos += s.length
@@ -758,7 +786,7 @@ export class Lexer {
     } while (ch === ' ' || (allowTabs && ch === '\t'))
     const n = i - this.pos
     if (n > 0) {
-      this.tokens.push(this.buffer.substr(this.pos, n))
+      this.tokens.push(this.slice(this.pos, this.pos + n))
       this.pos = i
     }
     return n

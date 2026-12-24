@@ -98,6 +98,7 @@ export const prettifyError =
         count = Math.max(1, Math.min(end.col - col, 80 - ci))
       }
       const pointer = ' '.repeat(ci) + '^'.repeat(count)
-      error.message += `:\n\n${lineStr}\n${pointer}\n`
+      // Joining copies `lineStr`, which would otherwise keep all of `src` in memory
+      error.message = [error.message, `:\n\n${lineStr}\n${pointer}\n`].join('')
     }
   }
