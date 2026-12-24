@@ -1,9 +1,24 @@
 {
-  "extends": "@tsconfig/bun/tsconfig.json",
   "compilerOptions": {
+    "allowSyntheticDefaultImports": true,
+    "alwaysStrict": true,
+    "esModuleInterop": true,
+    "importHelpers": false,
+    "noEmit": true,
+    "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
+    "rootDir": ".",
     "types": ["bun", "vitest/globals"]
   },
+  "exclude": ["test/fixtures", "src", "test/unit/upstream"],
+  "extends": "@tsconfig/bun/tsconfig.json",
   "include": ["*.config.mts", "*.config.ts", "scripts/**/*", "src/**/*", "test/**/*"],
-  "exclude": ["src", "test/fixtures", "test/unit/upstream"],
-  "references": [{ "path": "./src" }, { "path": "./test/unit/upstream" }]
+  "references": [
+    {
+      "path": "./src"
+    },
+    {
+      "path": "./test/unit/upstream"
+    }
+  ]
 }

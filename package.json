@@ -8,7 +8,7 @@
     "stringifier"
   ],
   "license": "ISC",
-  "author": "Eemeli Aro <eemeli@gmail.com>",
+  "author": "WillBooster Inc.",
   "contributors": [
     "WillBooster Inc."
   ],
@@ -58,7 +58,8 @@
     "test/ci": "bun wb test-on-ci",
     "typecheck": "bun wb typecheck",
     "verify": "bun wb verify",
-    "verify-full": "bun wb verify --full"
+    "verify-full": "bun wb verify --full",
+    "prepare": "(bun lefthook install || true) && (test ! -f .lefthook/normalize-bun-lockfile.sh || bash .lefthook/normalize-bun-lockfile.sh)"
   },
   "devDependencies": {
     "@tsconfig/bun": "1.0.12",
@@ -67,6 +68,7 @@
     "@willbooster/oxlint-config": "1.4.9",
     "@willbooster/wb": "24.6.2",
     "fast-check": "2.25.0",
+    "lefthook": "2.3.3",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.0.2009",
     "rolldown": "1.5.1",
