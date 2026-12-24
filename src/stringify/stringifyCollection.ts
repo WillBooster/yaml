@@ -134,6 +134,8 @@ function stringifyFlowCollection(
 
     if (comment) reqNewline = true
     let str = stringify(item, itemCtx, () => (comment = null))
+    // An empty string would not be parsed as an item
+    if (str === '' && !ctx.inStringifyKey) str = 'null'
     reqNewline ||= lines.length > linesAtValue || str.includes('\n')
     if (i < items.length - 1) {
       str += ','

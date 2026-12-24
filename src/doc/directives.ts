@@ -12,7 +12,10 @@ const escapeChars: Record<string, string> = {
 }
 
 const escapeTagName = (tn: string) =>
-  tn.replace(/[!,[\]{}]/g, ch => escapeChars[ch])
+  tn.replace(
+    /[^-\w#;/?:@&=+$.~*'()]/gu,
+    ch => escapeChars[ch] ?? encodeURIComponent(ch)
+  )
 
 export class Directives {
   static defaultYaml: Directives['yaml'] = { explicit: false, version: '1.2' }
@@ -46,6 +49,7 @@ export class Directives {
   clone(): Directives {
     const copy = new Directives(this.yaml, this.tags)
     copy.docStart = this.docStart
+    copy.docEnd = this.docEnd
     return copy
   }
 
@@ -93,10 +97,17 @@ export class Directives {
           if (parts.length < 2) return false
         }
         const [handle, prefix] = parts
+        if (
+          handle in this.tags &&
+          this.tags[handle] !== Directives.defaultTags[handle]
+        )
+          onError(0, `The ${handle} handle must be set at most once`)
         this.tags[handle] = prefix
         return true
       }
       case '%YAML': {
+        if (this.yaml.explicit)
+          onError(0, 'The %YAML directive must be given at most once')
         this.yaml.explicit = true
         if (parts.length !== 1) {
           onError(0, '%YAML directive should contain exactly one part')

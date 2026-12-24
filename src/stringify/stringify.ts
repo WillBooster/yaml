@@ -96,7 +96,14 @@ export function createStringifyContext(
 
 function getTagObject(tags: Array<ScalarTag | CollectionTag>, item: Node) {
   if (item.tag) {
-    const match = tags.filter(t => t.tag === item.tag)
+    // A built-in scalar tag can't stringify a collection that is tagged with it
+    const match = tags.filter(
+      t =>
+        t.tag === item.tag &&
+        (t.collection ||
+          !isCollection(item) ||
+          !t.tag.startsWith('tag:yaml.org,2002:'))
+    )
     if (match.length > 0)
       return match.find(t => t.format === (item as Scalar).format) ?? match[0]
   }

@@ -33,11 +33,11 @@ export function stringifyDocument(
     lines.unshift(indentComment(cs, ''))
   }
 
+  const contentsAt = lines.length
   let chompKeep = false
   let contentComment = null
   if (doc.contents) {
     if (isNode(doc.contents)) {
-      if (doc.contents.spaceBefore && hasDirectives) lines.push('')
       if (doc.contents.commentBefore) {
         const cs = commentString(doc.contents.commentBefore)
         lines.push(indentComment(cs, ''))
@@ -46,15 +46,24 @@ export function stringifyDocument(
       ctx.forceBlockIndent = !!doc.comment
       contentComment = doc.contents.comment
     }
-    const onChompKeep = contentComment ? undefined : () => (chompKeep = true)
     let body = stringify(
       doc.contents,
       ctx,
       () => (contentComment = null),
-      onChompKeep
+      () => (chompKeep = true)
     )
-    if (contentComment)
-      body += lineComment(body, '', commentString(contentComment))
+    if (contentComment) {
+      const cs = commentString(contentComment)
+      body = body ? body + lineComment(body, '', cs) : indentComment(cs, '')
+      chompKeep = false
+    }
+    if (
+      isNode(doc.contents) &&
+      doc.contents.spaceBefore &&
+      hasDirectives &&
+      (body || lines.length > contentsAt)
+    )
+      lines.splice(contentsAt, 0, '')
     if (
       (body[0] === '|' || body[0] === '>') &&
       lines[lines.length - 1] === '---'
@@ -62,7 +71,7 @@ export function stringifyDocument(
       // Top-level block scalars with a preceding doc marker ought to use the
       // same line for their header.
       lines[lines.length - 1] = `--- ${body}`
-    } else lines.push(body)
+    } else if (body || lines[lines.length - 1] !== '') lines.push(body)
   } else {
     lines.push(stringify(doc.contents, ctx))
   }

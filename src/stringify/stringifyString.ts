@@ -49,7 +49,10 @@ function lineLengthOverLimit(
 }
 
 function doubleQuotedString(value: string, ctx: StringifyContext) {
-  const json = JSON.stringify(value)
+  const json = JSON.stringify(value).replace(
+    /[\x7f-\x9f\uFFFE\uFFFF]/g, // not printable in YAML
+    ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+  )
   if (ctx.options.doubleQuotedAsJSON) return json
 
   const { implicitKey } = ctx
@@ -382,7 +385,11 @@ export function stringifyString(
   if (type !== Scalar.QUOTE_DOUBLE) {
     // force double quotes on control characters, unpaired surrogates & byte
     // order marks, which a parser may drop from the start of an unquoted string
-    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}\uFEFF]/u.test(ss.value))
+    if (
+      /[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}\uFEFF\uFFFE\uFFFF]/u.test(
+        ss.value
+      )
+    )
       type = Scalar.QUOTE_DOUBLE
   }
 

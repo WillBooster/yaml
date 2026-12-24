@@ -13,7 +13,7 @@ import type { Document } from './Document.ts'
  * Will throw on errors.
  */
 export function anchorIsValid(anchor: string): true {
-  if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
+  if (/[\x00-\x20\x7f\uFEFF,[\]{}]/.test(anchor)) {
     const sa = JSON.stringify(anchor)
     const msg = `Anchor must not contain whitespace or control characters: ${sa}`
     throw new Error(msg)

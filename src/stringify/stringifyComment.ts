@@ -6,11 +6,13 @@
  * and all other lines are prefixed with a `#`.
  */
 export const stringifyComment = (str: string) =>
-  str.replace(/^(?!$)(?: $)?/gm, '#')
+  str.replace(/(^|[\r\n])(?=[^\r\n])(?: (?=[\r\n]|$))?/g, '$1#')
 
 export function indentComment(comment: string, indent: string) {
   if (/^\n+$/.test(comment)) return comment.substring(1)
-  return indent ? comment.replace(/^(?! *$)/gm, indent) : comment
+  return indent
+    ? comment.replace(/(^|[\r\n])(?! *(?:[\r\n]|$))/g, `$1${indent}`)
+    : comment
 }
 
 export const lineComment = (str: string, indent: string, comment: string) =>
