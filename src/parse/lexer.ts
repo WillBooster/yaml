@@ -163,7 +163,13 @@ export class Lexer {
   private next: State | null = null
 
   /** A pointer to `buffer`; the current position of the lexer. */
-  private pos = 0;
+  private pos = 0
+
+  /**
+   * The tokens found by the current `parseNext()` call. Collecting them here
+   * is much faster than having each of the methods below be a generator.
+   */
+  private tokens: string[] = [];
 
   /**
    * Generate YAML tokens from the `source` string. If `incomplete`,
@@ -179,8 +185,11 @@ export class Lexer {
     }
     this.atEnd = !incomplete
     let next: State | null = this.next ?? 'stream'
-    while (next && (incomplete || this.hasChars(1)))
-      next = yield* this.parseNext(next)
+    while (next && (incomplete || this.hasChars(1))) {
+      next = this.parseNext(next)
+      for (let i = 0; i < this.tokens.length; ++i) yield this.tokens[i]
+      this.tokens.length = 0
+    }
   }
 
   private atLineEnd() {
@@ -244,32 +253,32 @@ export class Lexer {
     return this.buffer.substr(this.pos, n)
   }
 
-  private *parseNext(next: State) {
+  private parseNext(next: State) {
     switch (next) {
       case 'stream':
-        return yield* this.parseStream()
+        return this.parseStream()
       case 'line-start':
-        return yield* this.parseLineStart()
+        return this.parseLineStart()
       case 'block-start':
-        return yield* this.parseBlockStart()
+        return this.parseBlockStart()
       case 'doc':
-        return yield* this.parseDocument()
+        return this.parseDocument()
       case 'flow':
-        return yield* this.parseFlowCollection()
+        return this.parseFlowCollection()
       case 'quoted-scalar':
-        return yield* this.parseQuotedScalar()
+        return this.parseQuotedScalar()
       case 'block-scalar':
-        return yield* this.parseBlockScalar()
+        return this.parseBlockScalar()
       case 'plain-scalar':
-        return yield* this.parsePlainScalar()
+        return this.parsePlainScalar()
     }
   }
 
-  private *parseStream() {
+  private parseStream() {
     let line = this.getLine()
     if (line === null) return this.setNext('stream')
     if (line[0] === BOM) {
-      yield* this.pushCount(1)
+      this.pushCount(1)
       line = line.substring(1)
     }
     if (line[0] === '%') {
@@ -289,45 +298,45 @@ export class Lexer {
         if (ch === ' ' || ch === '\t') dirEnd -= 1
         else break
       }
-      const n = (yield* this.pushCount(dirEnd)) + (yield* this.pushSpaces(true))
-      yield* this.pushCount(line.length - n) // possible comment
+      const n = this.pushCount(dirEnd) + this.pushSpaces(true)
+      this.pushCount(line.length - n) // possible comment
       this.pushNewline()
       return 'stream'
     }
     if (this.atLineEnd()) {
-      const sp = yield* this.pushSpaces(true)
-      yield* this.pushCount(line.length - sp)
-      yield* this.pushNewline()
+      const sp = this.pushSpaces(true)
+      this.pushCount(line.length - sp)
+      this.pushNewline()
       return 'stream'
     }
-    yield DOCUMENT
-    return yield* this.parseLineStart()
+    this.tokens.push(DOCUMENT)
+    return this.parseLineStart()
   }
 
-  private *parseLineStart() {
+  private parseLineStart() {
     const ch = this.charAt(0)
     if (!ch && !this.atEnd) return this.setNext('line-start')
     if (ch === '-' || ch === '.') {
       if (!this.atEnd && !this.hasChars(4)) return this.setNext('line-start')
       const s = this.peek(3)
       if ((s === '---' || s === '...') && isEmpty(this.charAt(3))) {
-        yield* this.pushCount(3)
+        this.pushCount(3)
         this.indentValue = 0
         this.indentNext = 0
         return s === '---' ? 'doc' : 'stream'
       }
     }
-    this.indentValue = yield* this.pushSpaces(false)
+    this.indentValue = this.pushSpaces(false)
     if (this.indentNext > this.indentValue && !isEmpty(this.charAt(1)))
       this.indentNext = this.indentValue
-    return yield* this.parseBlockStart()
+    return this.parseBlockStart()
   }
 
-  private *parseBlockStart(): Generator<string, 'block-start' | 'doc' | null> {
+  private parseBlockStart(): 'block-start' | 'doc' | null {
     const [ch0, ch1] = this.peek(2)
     if (!ch1 && !this.atEnd) return this.setNext('block-start')
     if ((ch0 === '-' || ch0 === '?' || ch0 === ':') && isEmpty(ch1)) {
-      const n = (yield* this.pushCount(1)) + (yield* this.pushSpaces(true))
+      const n = this.pushCount(1) + this.pushSpaces(true)
       this.indentNext = this.indentValue + 1
       this.indentValue += n
       return 'block-start'
@@ -335,59 +344,59 @@ export class Lexer {
     return 'doc'
   }
 
-  private *parseDocument() {
-    yield* this.pushSpaces(true)
+  private parseDocument() {
+    this.pushSpaces(true)
     const line = this.getLine()
     if (line === null) return this.setNext('doc')
-    let n = yield* this.pushIndicators()
+    let n = this.pushIndicators()
     switch (line[n]) {
       case '#':
-        yield* this.pushCount(line.length - n)
+        this.pushCount(line.length - n)
       // fallthrough
       case undefined:
-        yield* this.pushNewline()
-        return yield* this.parseLineStart()
+        this.pushNewline()
+        return this.parseLineStart()
       case '{':
       case '[':
-        yield* this.pushCount(1)
+        this.pushCount(1)
         this.flowKey = false
         this.flowLevel = 1
         return 'flow'
       case '}':
       case ']':
         // this is an error
-        yield* this.pushCount(1)
+        this.pushCount(1)
         return 'doc'
       case '*':
-        yield* this.pushUntil(isNotAnchorChar)
+        this.pushUntil(isNotAnchorChar)
         return 'doc'
       case '"':
       case "'":
-        return yield* this.parseQuotedScalar()
+        return this.parseQuotedScalar()
       case '|':
       case '>':
-        n += yield* this.parseBlockScalarHeader()
-        n += yield* this.pushSpaces(true)
-        yield* this.pushCount(line.length - n)
-        yield* this.pushNewline()
-        return yield* this.parseBlockScalar()
+        n += this.parseBlockScalarHeader()
+        n += this.pushSpaces(true)
+        this.pushCount(line.length - n)
+        this.pushNewline()
+        return this.parseBlockScalar()
       default:
-        return yield* this.parsePlainScalar()
+        return this.parsePlainScalar()
     }
   }
 
-  private *parseFlowCollection() {
+  private parseFlowCollection() {
     let nl: number, sp: number
     let indent = -1
     do {
-      nl = yield* this.pushNewline()
+      nl = this.pushNewline()
       if (nl > 0) {
-        sp = yield* this.pushSpaces(false)
+        sp = this.pushSpaces(false)
         this.indentValue = indent = sp
       } else {
         sp = 0
       }
-      sp += yield* this.pushSpaces(true)
+      sp += this.pushSpaces(true)
     } while (nl + sp > 0)
     const line = this.getLine()
     if (line === null) return this.setNext('flow')
@@ -407,59 +416,59 @@ export class Lexer {
       if (!atFlowEndMarker) {
         // this is an error
         this.flowLevel = 0
-        yield FLOW_END
-        return yield* this.parseLineStart()
+        this.tokens.push(FLOW_END)
+        return this.parseLineStart()
       }
     }
     let n = 0
     while (line[n] === ',') {
-      n += yield* this.pushCount(1)
-      n += yield* this.pushSpaces(true)
+      n += this.pushCount(1)
+      n += this.pushSpaces(true)
       this.flowKey = false
     }
-    n += yield* this.pushIndicators()
+    n += this.pushIndicators()
     switch (line[n]) {
       case undefined:
         return 'flow'
       case '#':
-        yield* this.pushCount(line.length - n)
+        this.pushCount(line.length - n)
         return 'flow'
       case '{':
       case '[':
-        yield* this.pushCount(1)
+        this.pushCount(1)
         this.flowKey = false
         this.flowLevel += 1
         return 'flow'
       case '}':
       case ']':
-        yield* this.pushCount(1)
+        this.pushCount(1)
         this.flowKey = true
         this.flowLevel -= 1
         return this.flowLevel ? 'flow' : 'doc'
       case '*':
-        yield* this.pushUntil(isNotAnchorChar)
+        this.pushUntil(isNotAnchorChar)
         return 'flow'
       case '"':
       case "'":
         this.flowKey = true
-        return yield* this.parseQuotedScalar()
+        return this.parseQuotedScalar()
       case ':': {
         const next = this.charAt(1)
         if (this.flowKey || isEmpty(next) || next === ',') {
           this.flowKey = false
-          yield* this.pushCount(1)
-          yield* this.pushSpaces(true)
+          this.pushCount(1)
+          this.pushSpaces(true)
           return 'flow'
         }
       }
       // fallthrough
       default:
         this.flowKey = false
-        return yield* this.parsePlainScalar()
+        return this.parsePlainScalar()
     }
   }
 
-  private *parseQuotedScalar() {
+  private parseQuotedScalar() {
     const quote = this.charAt(0)
     let end = this.buffer.indexOf(quote, this.pos + 1)
     if (quote === "'") {
@@ -492,11 +501,11 @@ export class Lexer {
       if (!this.atEnd) return this.setNext('quoted-scalar')
       end = this.buffer.length
     }
-    yield* this.pushToIndex(end + 1, false)
+    this.pushToIndex(end + 1, false)
     return this.flowLevel ? 'flow' : 'doc'
   }
 
-  private *parseBlockScalarHeader() {
+  private parseBlockScalarHeader() {
     this.blockScalarIndent = -1
     this.blockScalarKeep = false
     let i = this.pos
@@ -506,10 +515,10 @@ export class Lexer {
       else if (ch > '0' && ch <= '9') this.blockScalarIndent = Number(ch) - 1
       else if (ch !== '-') break
     }
-    return yield* this.pushUntil(ch => isEmpty(ch) || ch === '#')
+    return this.pushUntil(ch => isEmpty(ch) || ch === '#')
   }
 
-  private *parseBlockScalar() {
+  private parseBlockScalar() {
     let nl = this.pos - 1 // may be -1 if this.pos === 0
     let indent = 0
     let ch: string
@@ -569,12 +578,12 @@ export class Lexer {
         else break
       } while (true)
     }
-    yield SCALAR
-    yield* this.pushToIndex(nl + 1, true)
-    return yield* this.parseLineStart()
+    this.tokens.push(SCALAR)
+    this.pushToIndex(nl + 1, true)
+    return this.parseLineStart()
   }
 
-  private *parsePlainScalar() {
+  private parsePlainScalar() {
     const inFlow = this.flowLevel > 0
     let end = this.pos - 1
     let i = this.pos - 1
@@ -605,41 +614,41 @@ export class Lexer {
       }
     }
     if (!ch && !this.atEnd) return this.setNext('plain-scalar')
-    yield SCALAR
-    yield* this.pushToIndex(end + 1, true)
+    this.tokens.push(SCALAR)
+    this.pushToIndex(end + 1, true)
     return inFlow ? 'flow' : 'doc'
   }
 
-  private *pushCount(n: number) {
+  private pushCount(n: number) {
     if (n > 0) {
-      yield this.buffer.substr(this.pos, n)
+      this.tokens.push(this.buffer.substr(this.pos, n))
       this.pos += n
       return n
     }
     return 0
   }
 
-  private *pushToIndex(i: number, allowEmpty: boolean) {
+  private pushToIndex(i: number, allowEmpty: boolean) {
     const s = this.buffer.slice(this.pos, i)
     if (s) {
-      yield s
+      this.tokens.push(s)
       this.pos += s.length
       return s.length
-    } else if (allowEmpty) yield ''
+    } else if (allowEmpty) this.tokens.push('')
     return 0
   }
 
-  private *pushIndicators(): Generator<string, number> {
+  private pushIndicators() {
     let n = 0
     loop: while (true) {
       switch (this.charAt(0)) {
         case '!':
-          n += yield* this.pushTag()
-          n += yield* this.pushSpaces(true)
+          n += this.pushTag()
+          n += this.pushSpaces(true)
           continue loop
         case '&':
-          n += yield* this.pushUntil(isNotAnchorChar)
-          n += yield* this.pushSpaces(true)
+          n += this.pushUntil(isNotAnchorChar)
+          n += this.pushSpaces(true)
           continue loop
         case '-': // this is an error
         case '?': // this is an error outside flow collections
@@ -649,8 +658,8 @@ export class Lexer {
           if (isEmpty(ch1) || (inFlow && flowIndicatorChars.has(ch1))) {
             if (!inFlow) this.indentNext = this.indentValue + 1
             else if (this.flowKey) this.flowKey = false
-            n += yield* this.pushCount(1)
-            n += yield* this.pushSpaces(true)
+            n += this.pushCount(1)
+            n += this.pushSpaces(true)
             continue loop
           }
         }
@@ -660,12 +669,12 @@ export class Lexer {
     return n
   }
 
-  private *pushTag() {
+  private pushTag() {
     if (this.charAt(1) === '<') {
       let i = this.pos + 2
       let ch = this.buffer[i]
       while (!isEmpty(ch) && ch !== '>') ch = this.buffer[++i]
-      return yield* this.pushToIndex(ch === '>' ? i + 1 : i, false)
+      return this.pushToIndex(ch === '>' ? i + 1 : i, false)
     } else {
       let i = this.pos + 1
       let ch = this.buffer[i]
@@ -679,19 +688,18 @@ export class Lexer {
           ch = this.buffer[(i += 3)]
         } else break
       }
-      return yield* this.pushToIndex(i, false)
+      return this.pushToIndex(i, false)
     }
   }
 
-  private *pushNewline() {
+  private pushNewline() {
     const ch = this.buffer[this.pos]
-    if (ch === '\n') return yield* this.pushCount(1)
-    else if (ch === '\r' && this.charAt(1) === '\n')
-      return yield* this.pushCount(2)
+    if (ch === '\n') return this.pushCount(1)
+    else if (ch === '\r' && this.charAt(1) === '\n') return this.pushCount(2)
     else return 0
   }
 
-  private *pushSpaces(allowTabs: boolean) {
+  private pushSpaces(allowTabs: boolean) {
     let i = this.pos - 1
     let ch: string
     do {
@@ -699,16 +707,16 @@ export class Lexer {
     } while (ch === ' ' || (allowTabs && ch === '\t'))
     const n = i - this.pos
     if (n > 0) {
-      yield this.buffer.substr(this.pos, n)
+      this.tokens.push(this.buffer.substr(this.pos, n))
       this.pos = i
     }
     return n
   }
 
-  private *pushUntil(test: (ch: string) => boolean) {
+  private pushUntil(test: (ch: string) => boolean) {
     let i = this.pos
     let ch = this.buffer[i]
     while (!test(ch)) ch = this.buffer[++i]
-    return yield* this.pushToIndex(i, false)
+    return this.pushToIndex(i, false)
   }
 }
