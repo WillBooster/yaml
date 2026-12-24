@@ -8,7 +8,7 @@ import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
 import { containsNewline } from './util-contains-newline.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
-import { mapIncludes } from './util-map-includes.ts'
+import { createMapIncludes } from './util-map-includes.ts'
 
 const startColMsg = 'All mapping items must start at the same column'
 
@@ -21,6 +21,8 @@ export function resolveBlockMap(
 ) {
   const NodeClass = tag?.nodeClass ?? YAMLMap
   const map = new NodeClass(ctx.schema) as YAMLMap<ParsedNode, ParsedNode>
+
+  const mapIncludes = createMapIncludes(ctx, map.items)
 
   if (ctx.atRoot) ctx.atRoot = false
   let offset = bm.offset
@@ -77,7 +79,7 @@ export function resolveBlockMap(
     if (ctx.schema.compat) flowIndentCheck(bm.indent, key, onError)
     ctx.atKey = false
 
-    if (mapIncludes(ctx, map.items, keyNode))
+    if (mapIncludes(keyNode))
       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
 
     // value properties

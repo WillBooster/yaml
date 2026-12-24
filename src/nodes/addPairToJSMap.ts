@@ -1,10 +1,10 @@
 import { warn } from '../log.ts'
 import { addMergeToJSMap, isMergeKey } from '../schema/yaml-1.1/merge.ts'
 import { createStringifyContext } from '../stringify/stringify.ts'
-import { isNode } from './identity.ts'
+import { isCollection, isNode } from './identity.ts'
 import type { Pair } from './Pair.ts'
 import type { ToJSContext } from './toJS.ts'
-import { toJS } from './toJS.ts'
+import { collectionKeyToJS, toJS } from './toJS.ts'
 import type { MapLike } from './YAMLMap.ts'
 
 export function addPairToJSMap(
@@ -16,7 +16,11 @@ export function addPairToJSMap(
   // TODO: Should drop this special case for bare << handling
   else if (isMergeKey(ctx, key)) addMergeToJSMap(ctx, map, value)
   else {
-    const jsKey = toJS(key, '', ctx)
+    const isObject = !(map instanceof Map || map instanceof Set)
+    const jsKey =
+      isObject && ctx?.doc && isCollection(key)
+        ? collectionKeyToJS(key, ctx)
+        : toJS(key, '', ctx)
     if (map instanceof Map) {
       map.set(jsKey, toJS(value, jsKey, ctx))
     } else if (map instanceof Set) {
@@ -46,10 +50,9 @@ function stringifyKey(
   // eslint-disable-next-line @typescript-eslint/no-base-to-string
   if (typeof jsKey !== 'object') return String(jsKey)
   if (isNode(key) && ctx?.doc) {
+    if (ctx.valueUnused && isCollection(key)) return ''
     const strCtx = createStringifyContext(ctx.doc, {})
-    strCtx.anchors = new Set()
-    for (const node of ctx.anchors.keys())
-      strCtx.anchors.add(node.anchor as 'string')
+    strCtx.anchors = ctx.anchorNames ??= new Set()
     strCtx.inFlow = true
     strCtx.inStringifyKey = true
     const strKey = key.toString(strCtx)

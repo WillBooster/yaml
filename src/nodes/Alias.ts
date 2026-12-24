@@ -2,9 +2,9 @@ import { anchorIsValid } from '../doc/anchors.ts'
 import type { Document } from '../doc/Document.ts'
 import type { FlowScalar } from '../parse/cst.ts'
 import type { StringifyContext } from '../stringify/stringify.ts'
-import { visit } from '../visit.ts'
-import { ALIAS, hasAnchor, isAlias, isCollection, isPair } from './identity.ts'
-import type { Node, Range } from './Node.ts'
+import { getAliasResolveCache } from './aliasResolveCache.ts'
+import { ALIAS, isAlias, isCollection, isPair } from './identity.ts'
+import type { Range } from './Node.ts'
 import { NodeBase } from './Node.ts'
 import type { Scalar } from './Scalar.ts'
 import type { ToJSContext } from './toJS.ts'
@@ -45,24 +45,10 @@ export class Alias extends NodeBase {
     if (ctx?.maxAliasCount === 0)
       throw new ReferenceError('Alias resolution is disabled')
 
-    let nodes: Node[]
-    if (ctx?.aliasResolveCache) {
-      nodes = ctx.aliasResolveCache
-    } else {
-      nodes = []
-      visit(doc, {
-        Node: (_key: unknown, node: Node) => {
-          if (isAlias(node) || hasAnchor(node)) nodes.push(node)
-        }
-      })
-      if (ctx) ctx.aliasResolveCache = nodes
-    }
-
-    let found: Scalar | YAMLMap | YAMLSeq | undefined = undefined
-    for (const node of nodes) {
-      if (node === this) break
-      if (node.anchor === this.source) found = node
-    }
+    const cache = getAliasResolveCache(doc, ctx)
+    const found = cache.targets.has(this)
+      ? cache.targets.get(this)
+      : cache.lastAnchors.get(this.source)
 
     if (found && ctx) {
       const { anchors, doc, maxAliasCount } = ctx
@@ -79,8 +65,17 @@ export class Alias extends NodeBase {
       }
       if (maxAliasCount >= 0) {
         data.count += 1
-        if (data.aliasCount === 0)
-          data.aliasCount = getAliasCount(doc, found, anchors)
+        if (
+          data.aliasCount === 0 &&
+          !data.isEmpty &&
+          data.zeroCheckedAt !== cache.countVersion
+        ) {
+          cache.metUnsettled = false
+          data.aliasCount = getAliasCount(doc, found, ctx)
+          if (data.aliasCount > 0) cache.countVersion += 1
+          else data.isEmpty = !cache.metUnsettled
+          data.zeroCheckedAt = cache.countVersion
+        }
         if (data.count * data.aliasCount > maxAliasCount) {
           const msg =
             'Excessive alias count indicates a resource exhaustion attack'
@@ -120,25 +115,25 @@ export class Alias extends NodeBase {
   }
 }
 
-function getAliasCount(
-  doc: Document,
-  node: unknown,
-  anchors: ToJSContext['anchors']
-): number {
+function getAliasCount(doc: Document, node: unknown, ctx: ToJSContext): number {
   if (isAlias(node)) {
-    const source = node.resolve(doc)
-    const anchor = anchors && source && anchors.get(source)
+    const cache = getAliasResolveCache(doc, ctx)
+    const source = cache.targets.has(node)
+      ? cache.targets.get(node)
+      : cache.lastAnchors.get(node.source)
+    const anchor = source && ctx.anchors.get(source)
+    if (!anchor?.aliasCount && !anchor?.isEmpty) cache.metUnsettled = true
     return anchor ? anchor.count * anchor.aliasCount : 0
   } else if (isCollection(node)) {
     let count = 0
     for (const item of node.items) {
-      const c = getAliasCount(doc, item, anchors)
+      const c = getAliasCount(doc, item, ctx)
       if (c > count) count = c
     }
     return count
   } else if (isPair(node)) {
-    const kc = getAliasCount(doc, node.key, anchors)
-    const vc = getAliasCount(doc, node.value, anchors)
+    const kc = getAliasCount(doc, node.key, ctx)
+    const vc = getAliasCount(doc, node.value, ctx)
     return Math.max(kc, vc)
   }
   return 1

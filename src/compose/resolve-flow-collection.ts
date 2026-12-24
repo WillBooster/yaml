@@ -10,7 +10,7 @@ import type { ComposeErrorHandler } from './composer.ts'
 import { resolveEnd } from './resolve-end.ts'
 import { resolveProps } from './resolve-props.ts'
 import { containsNewline } from './util-contains-newline.ts'
-import { mapIncludes } from './util-map-includes.ts'
+import { createMapIncludes } from './util-map-includes.ts'
 
 const blockMsg = 'Block collections are not allowed within flow collections'
 const isBlock = (token: Token | null | undefined) =>
@@ -30,6 +30,7 @@ export function resolveFlowCollection(
   }
   const coll = new NodeClass(ctx.schema)
   coll.flow = true
+  const mapIncludes = createMapIncludes(ctx, (coll as YAMLMap.Parsed).items)
   const atRoot = ctx.atRoot
   if (atRoot) ctx.atRoot = false
   if (ctx.atKey) ctx.atKey = false
@@ -194,7 +195,7 @@ export function resolveFlowCollection(
       if (ctx.options.keepSourceTokens) pair.srcToken = collItem
       if (isMap) {
         const map = coll as YAMLMap.Parsed
-        if (mapIncludes(ctx, map.items, keyNode))
+        if (mapIncludes(keyNode))
           onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
         map.items.push(pair)
       } else {

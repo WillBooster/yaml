@@ -430,6 +430,7 @@ export class Document<
     const ctx: ToJSContext = {
       anchors: new Map(),
       doc: this,
+      exposeAnchors: typeof onAnchor === 'function',
       keep: !json,
       mapAsMap: mapAsMap === true,
       mapKeyWarned: false,

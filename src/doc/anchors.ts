@@ -33,9 +33,17 @@ export function anchorNames(root: Document<Node, boolean> | Node) {
 
 /** Find a new anchor name with the given `prefix` and a one-indexed suffix. */
 export function findNewAnchor(prefix: string, exclude: Set<string>) {
-  for (let i = 1; true; ++i) {
-    const name = `${prefix}${i}`
-    if (!exclude.has(name)) return name
+  return createAnchorFinder(prefix, exclude)()
+}
+
+/** Later calls continue from the previous suffix, so `exclude` may only grow. */
+function createAnchorFinder(prefix: string, exclude: Set<string>) {
+  let i = 0
+  return () => {
+    let name: string
+    do name = `${prefix}${++i}`
+    while (exclude.has(name))
+    return name
   }
 }
 
@@ -45,15 +53,13 @@ export function createNodeAnchors(
 ) {
   const aliasObjects: unknown[] = []
   const sourceObjects: CreateNodeContext['sourceObjects'] = new Map()
-  let prevAnchors: Set<string> | null = null
+  let nextAnchor: (() => string) | null = null
 
   return {
     onAnchor: (source: unknown) => {
       aliasObjects.push(source)
-      prevAnchors ??= anchorNames(doc)
-      const anchor = findNewAnchor(prefix, prevAnchors)
-      prevAnchors.add(anchor)
-      return anchor
+      nextAnchor ??= createAnchorFinder(prefix, anchorNames(doc))
+      return nextAnchor()
     },
 
     /**
