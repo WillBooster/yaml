@@ -159,6 +159,7 @@ const knownMissedErrors = new RegExp(
 const falseYaml11Number = /\d[eE]\d|(?<![\d_.])\d[\d_]*[eE]|(?<![\d.])\.(?![\d.])|(?<![\d.])0\d*[89]/u;
 
 test('plain scalars that no built-in tag may match match none', () => {
+  // oxlint-disable-next-line typescript/no-misused-spread -- The string is ASCII only.
   const characters = [...'aeflnorstuxyzAEFNOTUY0189 .:+-_~=<'];
   const words = ['null', 'false', '.inf', '.NaN', '-.Inf', '0x1f', '0o17', '0b11', '1:30', '2001-01-01', '1.5e+3'];
   const sources = new Set(['', ...words, ...words.map((word) => word.toUpperCase())]);
