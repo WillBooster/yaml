@@ -30,6 +30,28 @@ function parseOptions(options: ParseOptions) {
 }
 
 /**
+ * Control characters other than tabs and line breaks must be escaped in YAML.
+ * Only the first one of each document is reported.
+ */
+function checkControlChars(
+  source: string,
+  docs: { errors: YAMLParseError[]; end: number }[]
+) {
+  const re = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g
+  let match = re.exec(source)
+  for (let i = 0; match && i < docs.length; ++i) {
+    const { errors, end } = docs[i]
+    if (match.index >= end) continue
+    const code = match[0].charCodeAt(0).toString(16).padStart(2, '0')
+    const msg = `Control character \\x${code} must be escaped in a double-quoted scalar`
+    const pos: [number, number] = [match.index, match.index + 1]
+    errors.push(new YAMLParseError(pos, 'UNEXPECTED_TOKEN', msg))
+    re.lastIndex = end
+    match = re.exec(source)
+  }
+}
+
+/**
  * Parse the input as a stream of YAML documents.
  *
  * Documents should be separated from each other by `...` or `---` marker lines.
@@ -58,6 +80,21 @@ export function parseAllDocuments<
     composer.compose(parser.parse(source), false, source.length)
   )
 
+  const info = composer.streamInfo()
+  if (options.strict !== false) {
+    // Whatever is between two documents may belong to either
+    const end = source.length
+    checkControlChars(
+      source,
+      docs.length > 0
+        ? docs.map(({ errors }, i) => ({
+            errors,
+            end: docs[i + 1]?.range[0] ?? end
+          }))
+        : [{ errors: info.errors, end }]
+    )
+  }
+
   if (prettyErrors && lineCounter)
     for (const doc of docs) {
       doc.errors.forEach(prettifyError(source, lineCounter))
@@ -72,7 +109,7 @@ export function parseAllDocuments<
     DocType[],
     { empty: true },
     ReturnType<Composer['streamInfo']>
-  >([], { empty: true }, composer.streamInfo())
+  >([], { empty: true }, info)
 }
 
 /** Parse an input string into a single YAML.Document */
@@ -94,13 +131,18 @@ export function parseDocument<
     : Document<Contents, Strict>
   // `doc` is always set by compose.end(true) at the very latest
   let doc: DocType = null as any
+  let end = source.length
   for (const _doc of composer.compose(
     parser.parse(source),
     true,
     source.length
   )) {
-    if (!doc) doc = _doc as DocType
-    else if (doc.options.logLevel !== 'silent') {
+    if (!doc) {
+      doc = _doc as DocType
+      continue
+    }
+    if (end === source.length) end = _doc.range[0]
+    if (doc.options.logLevel !== 'silent') {
       doc.errors.push(
         new YAMLParseError(
           _doc.range.slice(0, 2) as [number, number],
@@ -111,6 +153,9 @@ export function parseDocument<
       break
     }
   }
+
+  if (options.strict !== false)
+    checkControlChars(source, [{ errors: doc.errors, end }])
 
   if (prettyErrors && lineCounter) {
     doc.errors.forEach(prettifyError(source, lineCounter))

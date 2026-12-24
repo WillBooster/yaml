@@ -186,6 +186,16 @@ describe('malformed input is reported', () => {
     expect(YAML.parseDocument(source).errors.map((error) => error.code)).toEqual([code]);
   });
 
+  test('a control character in each document (`eemeli/yaml#703`)', () => {
+    const source = 'a: "\u0000\u0001"\n---\nb\n---\n- \u001B[1m # \u0002\n';
+    const documents = YAML.parseAllDocuments(source);
+    expect(documents.map((document) => document.errors.map((error) => error.pos))).toEqual([[[4, 5]], [], [[20, 21]]]);
+    expect(documents[0]?.errors[0]?.message).toContain('at line 1, column 5');
+    expect(() => YAML.parse('\u0000')).toThrow(YAML.YAMLParseError);
+    expect(YAML.parse('\u0000', { strict: false })).toBe('\u0000');
+    expect(YAML.parse(String.raw`"\0\x1b" # é\u0085`)).toBe('\u0000\u001B');
+  });
+
   test('directives without a document', () => {
     const documents = YAML.parseAllDocuments('%YAML 1.2\n');
     expect('empty' in documents && documents.errors.map((error) => error.code)).toEqual(['MISSING_CHAR']);

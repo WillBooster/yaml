@@ -149,6 +149,7 @@ const knownMissedErrors = new RegExp(
   [
     'MISSING_CHAR Missing : between an explicit map key and its value',
     'MISSING_CHAR Missing directives-end indicator line',
+    String.raw`UNEXPECTED_TOKEN Control character \\x00 must be escaped`,
     'BAD_DIRECTIVE The %YAML directive must be given at most once',
   ].join('|')
 );
@@ -214,7 +215,8 @@ test('writes parsed documents like upstream, unless that changes their value', (
     const actual = rewriteDocument(YAML, source, options);
     if (isDeepStrictEqual(actual, expected)) continue;
     if (!actual) {
-      expect(readDocuments(YAML, source, {}).errors.join('\n')).toMatch(knownMissedErrors);
+      const { errors } = YAML.parseDocument(source, { logLevel: 'silent' });
+      expect(errors.map((error) => `${error.code} ${error.message}`).join('\n')).toMatch(knownMissedErrors);
       continue;
     }
     // Upstream loses the empty lines around some empty nodes, and adds some to an empty document.
