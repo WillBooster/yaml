@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import * as YAML from 'yaml';
 import * as upstreamLibrary from 'yaml-upstream';
 
+import { mayMatchBuiltinTag } from '../../src/schema/tags.ts';
 import { createRandom, type Random } from '../helpers/random.ts';
 
 const upstream = upstreamLibrary as unknown as typeof YAML;
@@ -157,6 +158,21 @@ const knownMissedErrors = new RegExp(
 /** What upstream reads as a number, but YAML 1.1 as a string: `1e3`, `1.5e3`, `.`, and `08`. */
 const falseYaml11Number = /\d[eE]\d|(?<![\d_.])\d[\d_]*[eE]|(?<![\d.])\.(?![\d.])|(?<![\d.])0\d*[89]/u;
 
+test('plain scalars that no built-in tag may match match none', () => {
+  const characters = [...'aeflnorstuxyzAEFNOTUY0189 .:+-_~=<'];
+  const words = ['null', 'false', '.inf', '.NaN', '-.Inf', '0x1f', '0o17', '0b11', '1:30', '2001-01-01', '1.5e+3'];
+  const sources = new Set(['', ...words, ...words.map((word) => word.toUpperCase())]);
+  for (const a of characters)
+    for (const b of ['', ...characters]) for (const c of ['', ...characters]) sources.add(a + b + c);
+  for (const schema of ['core', 'yaml-1.1'] as const) {
+    const { tags } = new YAML.Schema({ merge: true, schema });
+    for (const source of sources) {
+      if (mayMatchBuiltinTag(source)) continue;
+      expect(tags.filter((tag) => tag.default && tag.test?.test(source))).toEqual([]);
+    }
+  }
+});
+
 test('parses random input like upstream', () => {
   const random = createRandom(1);
   let validCount = 0;
@@ -198,6 +214,27 @@ test('parses random input like upstream', () => {
   }
   expect(validCount).toBeGreaterThan(2500);
   expect(collectionKeyCount).toBeLessThan(20);
+}, 120_000);
+
+test('tokens keep their source, and do not depend on how the input is split', () => {
+  const random = createRandom(4);
+  for (let i = 0; i < 10_000; i++) {
+    const source = randomPieces(random, [...documentPieces, '\r'], 16);
+    const tokens = [...new YAML.Parser().parse(source)];
+    const parser = new YAML.Parser();
+    const chunkedTokens: YAML.CST.Token[] = [];
+    for (let start = 0; start < source.length;) {
+      const end = start + 1 + random.int(5);
+      chunkedTokens.push(...parser.parse(source.slice(start, end), true));
+      start = end;
+    }
+    chunkedTokens.push(...parser.parse(''));
+    expect({ source, tokens: chunkedTokens }).toEqual({ source, tokens });
+
+    if (readDocuments(YAML, source, {}).errors.length > 0) continue;
+    const tokenSource = tokens.map((token) => YAML.CST.stringify(token)).join('');
+    expect(tokenSource).toBe(source.replaceAll(/\r(?!\n)/gu, '\n'));
+  }
 }, 120_000);
 
 test('writes parsed documents like upstream, unless that changes their value', () => {

@@ -55,6 +55,7 @@ This fork maintains parsing, stringifying, and comment- and formatting-preservin
 ## Upstream Code
 
 - `src/` and `test/unit/upstream/` come from [eemeli/yaml](https://github.com/eemeli/yaml) and keep its code style (Prettier, no semicolons, comments), so that upstream patches apply. Do not reformat or restructure them, and keep changes small. This takes precedence over the coding style rules of this file.
+- `Lexer` and `Parser` have plain methods that push to `this.tokens` where upstream has generators. When porting a patch to them, turn `yield` into a push and `yield*` into a call.
 - Never delete or weaken a test in `test/unit/upstream/`. Correct an expectation only if it contradicts the YAML specification or the parser itself. Put tests of this fork directly in `test/unit/`.
 - `test/fixtures/yaml-test-suite` and `test/fixtures/json-test-suite` are submodules of third-party test data under their own licenses. Never publish them to npm.
 

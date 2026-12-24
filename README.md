@@ -7,8 +7,8 @@ YAML 1.1 and 1.2 parser and stringifier for JavaScript, forked from
 [eemeli/yaml](https://github.com/eemeli/yaml) 2.9.1. We are grateful to its author, Eemeli Aro, and its contributors.
 This is not an official release of that project.
 
-This fork keeps the API of `yaml` 2.x and fixes strings that change when they are written and read back, and input that
-takes quadratic time or worse.
+This fork keeps the API of `yaml` 2.x. It fixes data that changes when it is written and read back, reports malformed input
+that `yaml` accepts, and needs less time and memory.
 
 ## Usage
 
@@ -41,15 +41,38 @@ Fixed when writing:
 - Long strings are no longer folded so that a line starts with a `---` or `...` marker, or within an escape.
 - The comment of an empty block scalar, and one after it at the root, no longer become a part of the string.
 - Numbers too large for JavaScript keep their source, like `61e9540`, instead of becoming `.inf`.
-- With YAML 1.1, a `Uint8Array` that covers a part of its buffer writes only that part as `!!binary`.
+- With YAML 1.1, a `Uint8Array` that covers a part of its buffer writes only that part as `!!binary`, also if the line
+  width leaves no room for it.
+- With YAML 1.1, numbers with an exponent are written like `1.0e+21`, as `1e+21` is a string there.
+- Quoted strings that start beyond the line width no longer contain the word `undefined`.
+- Characters that YAML does not consider printable are escaped.
+- Collections as keys, and their values, are aligned with any `indent`.
+- Empty items of a flow sequence are written as `null`, and a collection with a scalar tag like `!!str` keeps its contents.
+- Tags keep characters that a URI must escape, and an anchor may contain a non-breaking space.
+- Empty lines after an empty value or item keep their place, and writing a document again adds no more of them.
+- Comments no longer get a `#` or spaces inserted after a Unicode line or paragraph separator.
 
 Fixed when reading:
 
 - A flow collection is accepted as a block map key after an empty line or a comment.
 - YAML 1.1 timestamps accept offsets below an hour, like `+00:15`, and years below 100.
+- In YAML 1.1, `1e3`, `1.5e3`, `.`, and `08` are strings, as a float needs a `.` and a signed exponent, and no decimal
+  integer starts with `0`.
+- A carriage return without a line feed is a line break. The tokens of the CST have a line feed in its place.
+- A tab may come before the only scalar of a document.
+- Input parsed in chunks by `Parser` and `Lexer` gives the same tokens as the whole.
+- `LineCounter` counts the lines within text that is an error.
+- Changing a clone of an `!!omap` no longer changes the original.
+
+Reported as errors, as the YAML specification requires:
+
+- Content after an explicit key without a `:`, as in `? a\n- b`, which `yaml` drops silently.
+- Control characters that are not escaped, unless `strict` is `false`.
+- Repeated `%YAML` directives, repeated handles of `%TAG` directives, and directives that no document follows.
 
 Faster:
 
+- Parsing takes about half of the instructions of `yaml` 2.9.1, or fewer, and writing about two thirds.
 - These take linear instead of quadratic time: checking for duplicate keys, resolving aliases, writing repeated objects,
   and reporting many errors on one line.
 - Collections nested as keys of each other take quadratic instead of cubic time.
