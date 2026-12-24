@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^yaml$/, replacement: resolveSource('index.ts') },
-      { find: /^yaml\/(cli|util)$/, replacement: resolveSource('$1.ts') },
+      { find: /^yaml\/util$/, replacement: resolveSource('util.ts') },
     ],
   },
   test: {

@@ -10,14 +10,12 @@
   "license": "ISC",
   "author": "WillBooster Inc.",
   "contributors": [
+    "Eemeli Aro <eemeli@gmail.com>",
     "WillBooster Inc."
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/WillBooster/yaml.git"
-  },
-  "bin": {
-    "yaml": "./bin.mjs"
   },
   "files": [
     "dist/",
@@ -62,6 +60,10 @@
     "prepare": "(bun lefthook install || true) && (test ! -f .lefthook/normalize-bun-lockfile.sh || bash .lefthook/normalize-bun-lockfile.sh)"
   },
   "devDependencies": {
+    "@semantic-release/commit-analyzer": "13.0.1",
+    "@semantic-release/github": "12.0.11",
+    "@semantic-release/npm": "13.2.0",
+    "@semantic-release/release-notes-generator": "14.1.1",
     "@tsconfig/bun": "1.0.12",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.12",
@@ -72,8 +74,10 @@
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.0.2009",
     "rolldown": "1.5.1",
+    "semantic-release": "26.0.2",
     "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "yaml-upstream": "npm:yaml@2.9.1"
   },
   "engines": {
     "node": ">= 14.6"
