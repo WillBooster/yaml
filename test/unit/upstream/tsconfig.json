@@ -1,0 +1,33 @@
+{
+  "extends": "../../../src/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../../node_modules/.cache/upstream-test-types",
+    "paths": {
+      "yaml": [
+        "../../../src/index.ts"
+      ],
+      "yaml/cli": [
+        "../../../src/cli.ts"
+      ],
+      "yaml/util": [
+        "../../../src/util.ts"
+      ]
+    },
+    "rootDir": ".",
+    "tsBuildInfoFile": "../../../node_modules/.cache/upstream-tests.tsbuildinfo",
+    "types": [
+      "vitest/globals",
+      "node"
+    ],
+    "rewriteRelativeImportExtensions": false,
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../../../src"
+    }
+  ]
+}

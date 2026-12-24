@@ -8,13 +8,13 @@ const skip = Number(major) < 20
   const stdout: unknown[] = []
   const stderr: unknown[] = []
   beforeAll(() => {
-    jest.spyOn(global.console, 'log').mockImplementation(thing => {
+    vi.spyOn(global.console, 'log').mockImplementation((thing: unknown) => {
       stdout.push(thing)
     })
-    jest.spyOn(global.console, 'dir').mockImplementation(thing => {
+    vi.spyOn(global.console, 'dir').mockImplementation((thing: unknown) => {
       stdout.push(thing)
     })
-    jest.spyOn(global.console, 'error').mockImplementation(thing => {
+    vi.spyOn(global.console, 'error').mockImplementation((thing: unknown) => {
       stderr.push(thing)
     })
   })
@@ -26,7 +26,7 @@ const skip = Number(major) < 20
     output: unknown[],
     errors: unknown[] = []
   ) {
-    test(name, done => {
+    test(name, () => new Promise<void>((done, reject) => {
       stdout.length = 0
       stderr.length = 0
       cli(
@@ -41,8 +41,8 @@ const skip = Number(major) < 20
           }
         },
         args
-      ).catch(done)
-    })
+      ).catch(reject)
+    }))
   }
 
   function fail(
@@ -51,7 +51,7 @@ const skip = Number(major) < 20
     args: string[],
     errors: unknown[]
   ) {
-    test(name, done => {
+    test(name, () => new Promise<void>((done, reject) => {
       stderr.length = 0
       let doned = false
       cli(
@@ -67,8 +67,8 @@ const skip = Number(major) < 20
           }
         },
         args
-      ).catch(done)
-    })
+      ).catch(reject)
+    }))
   }
 
   describe('Bad arguments', () => {
@@ -254,13 +254,13 @@ const skip = Number(major) < 20
       ok(
         'unstyle',
         '{"hello":"world"}',
-        ['--visit', './tests/artifacts/cli-unstyle.cjs'],
+        ['--visit', './test/fixtures/artifacts/cli-unstyle.cjs'],
         ['hello: world']
       )
       ok(
         'singlequote',
         '{"hello":"world"}',
-        ['--visit', './tests/artifacts/cli-singlequote.mjs'],
+        ['--visit', './test/fixtures/artifacts/cli-singlequote.mjs'],
         ["{ 'hello': 'world' }"]
       )
     })

@@ -1,16 +1,9 @@
 {
+  "extends": "@tsconfig/bun/tsconfig.json",
   "compilerOptions": {
-    "declaration": true,
-    "module": "ESNext",
-    "moduleResolution": "node",
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "outDir": "dist",
-    "rewriteRelativeImportExtensions": true,
-    "rootDir": "src",
-    "strict": true,
-    "target": "ES2020",
-    "types": ["node"]
+    "types": ["bun", "vitest/globals"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["*.config.mts", "*.config.ts", "scripts/**/*", "src/**/*", "test/**/*"],
+  "exclude": ["src", "test/fixtures", "test/unit/upstream"],
+  "references": [{ "path": "./src" }, { "path": "./test/unit/upstream" }]
 }

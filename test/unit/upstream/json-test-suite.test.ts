@@ -48,7 +48,7 @@ function testSuccess(name: string, src: string) {
 }
 
 describe('json-test-suite test_parsing', () => {
-  const dir = resolve(__dirname, 'json-test-suite', 'test_parsing')
+  const dir = resolve(__dirname, '../../fixtures/json-test-suite', 'test_parsing')
   for (const fn of readdirSync(dir)) {
     if (!fn.endsWith('.json')) continue
     const name = basename(fn, '.json')
@@ -59,7 +59,7 @@ describe('json-test-suite test_parsing', () => {
 })
 
 describe('json-test-suite test_transform', () => {
-  const dir = resolve(__dirname, 'json-test-suite', 'test_transform')
+  const dir = resolve(__dirname, '../../fixtures/json-test-suite', 'test_transform')
   for (const fn of readdirSync(dir)) {
     if (!fn.endsWith('.json')) continue
     const src = readFileSync(resolve(dir, fn), 'utf8')

@@ -1810,8 +1810,12 @@ matches %: 20`,
   }
 }
 
-const mockWarn = jest.spyOn(global.process, 'emitWarning').mockImplementation()
-beforeEach(() => mockWarn.mockClear())
+const mockWarn = vi
+  .spyOn(global.process, 'emitWarning')
+  .mockImplementation(() => {})
+beforeEach(() => {
+  mockWarn.mockClear()
+})
 afterAll(() => mockWarn.mockRestore())
 
 for (const section in spec) {

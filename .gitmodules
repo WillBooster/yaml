@@ -1,8 +1,8 @@
 [submodule "tests/yaml-test-suite"]
-	path = tests/yaml-test-suite
+	path = test/fixtures/yaml-test-suite
 	url = https://github.com/eemeli/yaml-test-suite.git
 	branch = fixed-data
 [submodule "tests/json-test-suite"]
-	path = tests/json-test-suite
+	path = test/fixtures/json-test-suite
 	url = https://github.com/nst/JSONTestSuite.git
 	branch = main

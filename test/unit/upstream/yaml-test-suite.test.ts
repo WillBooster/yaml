@@ -3,7 +3,7 @@ import { resolve } from 'path'
 
 import type { Document } from 'yaml'
 import { CST, Lexer, parse, parseAllDocuments, Parser } from 'yaml'
-import { testEvents } from '../src/test-events.ts' // no public export
+import { testEvents } from '../../../src/test-events.ts' // no public export
 
 type TestCase = {
   yaml: string
@@ -44,7 +44,7 @@ const unescape = (text: string) =>
     .replace(/↵/g, '')
     .replace(/∎\n/g, '')
 
-const testRoot = resolve(__dirname, 'yaml-test-suite', 'src')
+const testRoot = resolve(__dirname, '../../fixtures/yaml-test-suite', 'src')
 
 for (const fn of readdirSync(testRoot)) {
   const [id, ext] = fn.split('.', 2)
