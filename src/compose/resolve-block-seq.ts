@@ -4,6 +4,7 @@ import type { CollectionTag } from '../schema/types.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
+import { splitEmptyNodeComment } from './split-comment.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
 
 export function resolveBlockSeq(
@@ -48,6 +49,7 @@ export function resolveBlockSeq(
     const node = value
       ? composeNode(ctx, value, props, onError)
       : composeEmptyNode(ctx, props.end, start, null, props, onError)
+    if (!value && props.comment) splitEmptyNodeComment(node, start, props.found)
     if (ctx.schema.compat) flowIndentCheck(bs.indent, value, onError)
     offset = node.range[2]
     seq.items.push(node)

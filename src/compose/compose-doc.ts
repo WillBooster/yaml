@@ -18,6 +18,7 @@ import {
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveEnd } from './resolve-end.ts'
 import { resolveProps } from './resolve-props.ts'
+import { resolveSplitComments } from './split-comment.ts'
 
 export function composeDoc<
   Contents extends ParsedNode = ParsedNode,
@@ -68,7 +69,9 @@ export function composeDoc<
   doc.contents = contents
 
   const contentEnd = doc.contents.range[2]
-  const re = resolveEnd(end, contentEnd, false, onError)
+  // A line break of an empty node may be between its range and `end`
+  const endStart = end?.[0]?.offset ?? contentEnd
+  const re = resolveEnd(end, endStart, false, onError)
   if (re.comment) doc.comment = re.comment
   doc.range = [offset, contentEnd, re.offset]
   return doc
@@ -88,17 +91,7 @@ function splitComment(contents: ParsedNode, start: SourceToken[]) {
     else if (type === 'newline' && split === -1) split = i + 1
   }
   if (split === -1) return
-  const [before, after] = [start.slice(0, split), start.slice(split)].map(
-    tokens =>
-      resolveProps(tokens, {
-        indicator: 'doc-start',
-        next: null,
-        offset: 0,
-        onError: () => {},
-        parentIndent: 0,
-        startOnNewline: true
-      })
-  )
+  const [before, after] = resolveSplitComments(start, split)
   if (!after.comment) return
   contents.commentBefore = before.comment || undefined
   contents.spaceBefore = before.spaceBefore || undefined

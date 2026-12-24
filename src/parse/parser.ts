@@ -61,22 +61,32 @@ function findTrailingNewlines(list: SourceToken[], indent: number) {
   return nl
 }
 
+/** @returns `true` if `list[i]` starts a line with a comment */
+function isCommentLine(list: SourceToken[], i: number) {
+  while (list[i]?.type === 'space') ++i
+  return list[i]?.type === 'comment'
+}
+
 /**
- * If an empty node is followed by an empty line, remove that line and all after
- * it from `list`, for the next item of its collection or, via `pop()`, of the
- * parent of that. An empty line after a comment on its own line is a part of
+ * If an empty node is followed by an empty line, or a comment that is not a
+ * part of it, remove that line and all after it from `list`, for the next item
+ * of its collection or, via `pop()`, of the parent of that. An empty line after a comment on its own line is a part of
  * the comment, which otherwise would move to the line of the node.
  */
 function splitAtEmptyLine(list: SourceToken[], indent: number) {
   const [first, second] = findTrailingNewlines(list, indent)
+  if (first === undefined) return null
+  if (isCommentLine(list, first + 1)) return list.splice(first + 1)
   if (second === undefined) return null
   for (let i = first + 1; i < second; ++i)
     if (list[i].type !== 'space') return null
   let atNewline = false
   for (let i = 0; i < first; ++i) {
-    if (list[i].type === 'newline') atNewline = true
-    else if (list[i].type === 'comment' && atNewline)
+    const { type } = list[i]
+    if (type === 'newline') atNewline = true
+    else if (type === 'comment' && atNewline)
       return second + 1 < list.length ? list.splice(second + 1) : null
+    else if (type !== 'space') atNewline = false
   }
   return list.splice(first + 1)
 }
@@ -495,6 +505,11 @@ export class Parser {
         (token.type === 'block-map' || token.type === 'block-seq')
       ) {
         const last = token.items[token.items.length - 1]
+        // A sequence may have the same indent as the map that it is a value of
+        const maxIndent =
+          top.type === 'block-map' && top.indent === token.indent
+            ? token.indent
+            : token.indent - 1
         if (
           last &&
           !last.sep &&
@@ -503,7 +518,7 @@ export class Parser {
           findNonEmptyIndex(last.start) === -1 &&
           (token.indent === 0 ||
             last.start.every(
-              st => st.type !== 'comment' || st.indent < token.indent
+              st => st.type !== 'comment' || st.indent <= maxIndent
             ))
         ) {
           if (top.type === 'document') top.end = last.start
@@ -673,8 +688,10 @@ export class Parser {
       // For empty nodes, assign newline-separated not indented empty tokens to following node
       let start: SourceToken[] = []
       if (atNextItem && it.sep && !it.value) {
-        const nl = findTrailingNewlines(it.sep, map.indent)
-        if (nl.length >= 2) start = it.sep.splice(nl[1])
+        const [first, second] = findTrailingNewlines(it.sep, map.indent)
+        if (first !== undefined && isCommentLine(it.sep, first + 1))
+          start = it.sep.splice(first + 1)
+        else if (second !== undefined) start = it.sep.splice(second)
       }
 
       switch (this.type) {
@@ -725,6 +742,8 @@ export class Parser {
               }
             } else if (it.value) {
               map.items.push({ start: [], key: null, sep: [this.sourceToken] })
+            } else if (atMapIndent && includesToken(it.sep, 'map-value-ind')) {
+              map.items.push({ start, key: null, sep: [this.sourceToken] })
             } else if (includesToken(it.sep, 'map-value-ind')) {
               this.stack.push({
                 type: 'block-map',

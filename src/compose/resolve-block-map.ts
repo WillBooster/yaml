@@ -6,6 +6,7 @@ import type { CollectionTag } from '../schema/types.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
+import { splitEmptyNodeComment } from './split-comment.ts'
 import { containsNewline } from './util-contains-newline.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
 import { createMapIncludes } from './util-map-includes.ts'
@@ -40,8 +41,11 @@ export function resolveBlockMap(
       startOnNewline: true
     })
     const implicitKey = !keyProps.found
-    // An empty line before the first key would not be parsed as a part of it
-    if (!implicitKey && map.items.length === 0) keyProps.spaceBefore = false
+    if (!implicitKey && keyProps.spaceBefore && map.items.length === 0) {
+      // An empty line before the first key is parsed as one before the map
+      map.spaceBefore = true
+      keyProps.spaceBefore = false
+    }
     if (implicitKey) {
       if (key) {
         if (key.type === 'block-seq')
@@ -80,17 +84,8 @@ export function resolveBlockMap(
       : composeEmptyNode(ctx, keyStart, start, null, keyProps, onError)
     if (ctx.schema.compat) flowIndentCheck(bm.indent, key, onError)
     ctx.atKey = false
-    if (
-      !key &&
-      implicitKey &&
-      keyProps.comment &&
-      !keyProps.anchor &&
-      !keyProps.tag
-    ) {
-      // The comment is on the lines before the `:` of an empty key
-      keyNode.commentBefore = keyNode.comment
-      keyNode.comment = undefined
-    }
+    if (!key && keyProps.comment)
+      splitEmptyNodeComment(keyNode, start, keyProps.found)
 
     if (mapIncludes(keyNode))
       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
