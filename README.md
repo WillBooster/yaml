@@ -72,7 +72,9 @@ Reported as errors, as the YAML specification requires:
 
 Faster:
 
-- Parsing takes about half of the instructions of `yaml` 2.9.1, or fewer, and writing about two thirds.
+- Parsing typical documents takes about 40% of the CPU instructions that `yaml` 2.9.1 needs in Node.js, and writing them
+  about 60%. Long block scalars take about as many as before.
+- A parsed document holds less memory, and values no longer keep parts of the source alive.
 - These take linear instead of quadratic time: checking for duplicate keys, resolving aliases, writing repeated objects,
   and reporting many errors on one line.
 - Collections nested as keys of each other take quadratic instead of cubic time.
