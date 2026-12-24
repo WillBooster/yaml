@@ -103,6 +103,7 @@ function singleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
 }
 
 function unfoldLines(source: string) {
+  if (!source.includes('\n')) return source
   const line = /(.*?)\r?\n/sy
   let match = line.exec(source)
   if (!match) return source
@@ -146,14 +147,18 @@ function unfoldLines(source: string) {
 
 function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
   let res = ''
+  // Copying the source in long slices uses much less time and memory than
+  // doing so one character at a time.
+  let start = 1
   for (let i = 1; i < source.length - 1; ++i) {
     const ch = source[i]
-    if (ch === '\r' && source[i + 1] === '\n') continue
     if (ch === '\n') {
       const { fold, offset } = foldNewline(source, i)
-      res += fold
+      res += trimLineEnd(source, start, i) + fold
       i = offset
+      start = i + 1
     } else if (ch === '\\') {
+      res += source.substring(start, i)
       let next = source[++i]
       const cc = escapeCodes[next]
       if (cc) res += cc
@@ -174,20 +179,22 @@ function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
         onError(i - 1, 'BAD_DQ_ESCAPE', `Invalid escape sequence ${raw}`)
         res += raw
       }
-    } else if (ch === ' ' || ch === '\t') {
-      // trim trailing whitespace
-      const wsStart = i
-      let next = source[i + 1]
-      while (next === ' ' || next === '\t') next = source[++i + 1]
-      if (next !== '\n' && !(next === '\r' && source[i + 2] === '\n'))
-        res += i > wsStart ? source.slice(wsStart, i + 1) : ch
-    } else {
-      res += ch
+      start = i + 1
     }
   }
+  res += source.substring(start, Math.max(start, source.length - 1))
   if (source[source.length - 1] !== '"' || source.length === 1)
     onError(source.length, 'MISSING_CHAR', 'Missing closing "quote')
   return res
+}
+
+/** Presumes `source[newline] === '\n'` */
+function trimLineEnd(source: string, start: number, newline: number) {
+  let end = newline
+  if (end > start && source[end - 1] === '\r') end -= 1
+  while (end > start && (source[end - 1] === ' ' || source[end - 1] === '\t'))
+    end -= 1
+  return source.substring(start, end)
 }
 
 /**

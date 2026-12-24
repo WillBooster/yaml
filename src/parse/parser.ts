@@ -97,20 +97,20 @@ function arrayPushArray(target: SourceToken[], source: SourceToken[]) {
 
 function fixFlowSeqItems(fc: FlowCollection) {
   if (fc.start.type === 'flow-seq-start') {
-    for (const it of fc.items) {
+    for (let i = 0; i < fc.items.length; ++i) {
+      const it = fc.items[i]
       if (
         it.sep &&
         !it.value &&
         !includesToken(it.start, 'explicit-key-ind') &&
         !includesToken(it.sep, 'map-value-ind')
       ) {
-        if (it.key) it.value = it.key
-        delete it.key
-        if (isFlowToken(it.value)) {
-          if (it.value.end) arrayPushArray(it.value.end, it.sep)
-          else it.value.end = it.sep
-        } else arrayPushArray(it.start, it.sep)
-        delete it.sep
+        const { start, key, sep } = it
+        if (isFlowToken(key)) {
+          if (key.end) arrayPushArray(key.end, sep)
+          else key.end = sep
+        } else arrayPushArray(start, sep)
+        fc.items[i] = key ? { start, value: key } : { start }
       }
     }
   }

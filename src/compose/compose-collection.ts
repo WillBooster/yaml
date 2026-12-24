@@ -31,6 +31,9 @@ function resolveCollection(
         ? resolveBlockSeq(CN, ctx, token, onError, tag)
         : resolveFlowCollection(CN, ctx, token, onError, tag)
 
+  // Drop the spare capacity of the array, which is large for a small collection
+  coll.items = coll.items.slice() as typeof coll.items
+
   const Coll = coll.constructor as typeof YAMLMap | typeof YAMLSeq
 
   // If we got a tagName matching the class, or the tag name is '!',

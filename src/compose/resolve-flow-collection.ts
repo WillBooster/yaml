@@ -201,7 +201,7 @@ export function resolveFlowCollection(
       } else {
         const map = new YAMLMap(ctx.schema)
         map.flow = true
-        map.items.push(pair)
+        map.items = [pair]
         const endRange = (valueNode ?? keyNode).range
         map.range = [keyNode.range[0], endRange[1], endRange[2]]
         ;(coll as YAMLSeq).items.push(map)
