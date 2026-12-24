@@ -69,7 +69,7 @@ function stringifyBlockCollection(
       () => (chompKeep = true)
     )
     // Without its own `?`, an empty key would add a value to the previous key
-    if (afterLoneKey && /^:(?:\s|$)/.test(str)) str = `? \n${indent}${str}`
+    if (afterLoneKey && /^:(?:[ \t\n]|$)/.test(str)) str = `? \n${indent}${str}`
     afterLoneKey = isPair(item) && item.value == null && str[0] === '?'
     if (comment) {
       const lc = lineComment(str, itemIndent, commentString(comment))

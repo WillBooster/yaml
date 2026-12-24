@@ -71,8 +71,8 @@ test('an empty key after a key without a value stays a key', () => {
   expect(document.toString()).toBe(source);
 });
 
-test('a key that starts with a colon after a key without a value is no empty key', () => {
-  const source = '? - a\n:foo: x\n';
+test.each([':foo', ':\u00A0foo'])('the key %j after a key without a value is no empty key', (key) => {
+  const source = `? - a\n${key}: x\n`;
   expect(YAML.parseDocument(source).toString()).toBe(source);
 });
 

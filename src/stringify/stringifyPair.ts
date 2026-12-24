@@ -60,7 +60,7 @@ export function stringifyPair(
 
   // After the `:`, the comment of an empty key would be that of the value
   if (keyComment && !keyCommentDone && !ctx.inFlow && !simpleKeys)
-    explicitKey ||= /^(?:[&!]\S*\s?)*$/.test(str)
+    explicitKey ||= /^(?:[&!][^ ]*(?: |$)){0,2}$/.test(str)
 
   if (!explicitKey && !ctx.inFlow && str.length > 1024) {
     if (simpleKeys)
