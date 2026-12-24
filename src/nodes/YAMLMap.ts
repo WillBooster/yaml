@@ -5,7 +5,7 @@ import { stringifyCollection } from '../stringify/stringifyCollection.ts'
 import type { CreateNodeContext } from '../util.ts'
 import { addPairToJSMap } from './addPairToJSMap.ts'
 import { Collection } from './Collection.ts'
-import { isPair, isScalar, MAP, NODE_TYPE } from './identity.ts'
+import { isMap, isPair, isScalar, MAP, NODE_TYPE } from './identity.ts'
 import type { ParsedNode, Range } from './Node.ts'
 import { createPair, Pair } from './Pair.ts'
 import type { Scalar } from './Scalar.ts'
@@ -95,7 +95,8 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
     } else _pair = new Pair(pair.key, pair.value)
 
     const prev = findPair(this.items, _pair.key)
-    const sortEntries = this.schema?.sortMapEntries
+    // An ordered map uses this method, but is a sequence
+    const sortEntries = isMap(this) && this.schema?.sortMapEntries
     if (prev) {
       if (!overwrite) throw new Error(`Key ${_pair.key} already set`)
       // For scalars, keep the old node & its comments and anchors
