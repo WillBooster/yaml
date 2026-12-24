@@ -78,6 +78,17 @@ export function resolveBlockMap(
       : composeEmptyNode(ctx, keyStart, start, null, keyProps, onError)
     if (ctx.schema.compat) flowIndentCheck(bm.indent, key, onError)
     ctx.atKey = false
+    if (
+      !key &&
+      implicitKey &&
+      keyProps.comment &&
+      !keyProps.anchor &&
+      !keyProps.tag
+    ) {
+      // The comment is on the lines before the `:` of an empty key
+      keyNode.commentBefore = keyNode.comment
+      keyNode.comment = undefined
+    }
 
     if (mapIncludes(keyNode))
       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
