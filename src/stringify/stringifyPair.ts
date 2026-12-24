@@ -38,7 +38,8 @@ export function stringifyPair(
         : typeof key === 'object'))
 
   // A block collection that starts right after `? ` or `: ` must be aligned
-  const compactIndent = explicitKey && !ctx.inFlow ? indent + '  ' : null
+  const collectionIndent = () =>
+    explicitKey && !ctx.inFlow ? indent + '  ' : indent + indentStep
   const isKeyCollection =
     isCollection(key) || (!isNode(key) && !!key && typeof key === 'object')
   ctx = {
@@ -46,8 +47,7 @@ export function stringifyPair(
     allNullValues: false,
     blockIndentSize: indentStep.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
-    indent:
-      compactIndent && isKeyCollection ? compactIndent : indent + indentStep
+    indent: isKeyCollection ? collectionIndent() : indent + indentStep
   }
   let keyCommentDone = false
   let chompKeep = false
@@ -102,8 +102,7 @@ export function stringifyPair(
     if (value && typeof value === 'object') value = doc.createNode(value)
   }
   ctx.implicitKey = false
-  ctx.indent =
-    compactIndent && isCollection(value) ? compactIndent : indent + indentStep
+  ctx.indent = isCollection(value) ? collectionIndent() : indent + indentStep
   if (!explicitKey && !keyComment && isScalar(value))
     ctx.indentAtStart = str.length + 1
   chompKeep = false

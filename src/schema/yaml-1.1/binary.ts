@@ -54,7 +54,7 @@ export const binary: ScalarTag = {
     }
 
     type ??= Scalar.BLOCK_LITERAL
-    if (type !== Scalar.QUOTE_DOUBLE) {
+    if (type !== Scalar.QUOTE_DOUBLE && str) {
       const lineWidth =
         Math.max(
           ctx.options.lineWidth - ctx.indent.length,
