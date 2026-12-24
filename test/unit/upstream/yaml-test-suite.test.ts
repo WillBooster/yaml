@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'fs'
 import { resolve } from 'path'
 
-import type { Document } from 'yaml'
+import type { Document, EmptyStream } from 'yaml'
 import { CST, Lexer, parse, parseAllDocuments, Parser } from 'yaml'
 import { testEvents } from '../../../src/test-events.ts' // no public export
 
@@ -17,9 +17,7 @@ type TestCase = {
 type TestFile = [TestCase & { name: string; skip?: boolean }, ...TestCase[]]
 
 const skip: Record<string, boolean | string[]> = {
-  '2JQS/0': ['test.event', 'errors'], // duplicate empty keys are invalid
-  '9MMA/0': ['errors'], // allow stream with directive & no docs
-  'SF5V/0': ['errors'] // allow duplicate %YAML directives
+  '2JQS/0': ['test.event', 'errors'] // duplicate empty keys are invalid
 }
 
 function testJsonMatch(docs: Document[], json: string) {
@@ -95,7 +93,7 @@ for (const fn of readdirSync(testRoot)) {
       }
 
       describe('document parsing', () => {
-        let docs: Document.Parsed[]
+        let docs: Document.Parsed[] | EmptyStream
         beforeAll(() => {
           docs = parseAllDocuments(yaml, { resolveKnownTags: false })
         })
@@ -103,6 +101,7 @@ for (const fn of readdirSync(testRoot)) {
         test_('errors', () => {
           let errors: Error[] = []
           for (const doc of docs) errors = errors.concat(doc.errors)
+          if ('empty' in docs) errors = errors.concat(docs.errors)
           if (fail) expect(errors).not.toHaveLength(0)
           else expect(errors).toHaveLength(0)
         })

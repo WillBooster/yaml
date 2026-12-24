@@ -128,6 +128,12 @@ export function resolveBlockMap(
           'MISSING_CHAR',
           'Implicit map keys need to be followed by map values'
         )
+      else if (value)
+        onError(
+          value,
+          'MISSING_CHAR',
+          'Missing : between an explicit map key and its value'
+        )
       if (valueProps.comment) {
         if (keyNode.comment) keyNode.comment += '\n' + valueProps.comment
         else keyNode.comment = valueProps.comment

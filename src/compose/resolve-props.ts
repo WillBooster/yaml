@@ -23,6 +23,7 @@ export function resolveProps(
     startOnNewline
   }: ResolvePropsArg
 ) {
+  const atDocStart = indicator === 'doc-start'
   let spaceBefore = false
   let atNewline = startOnNewline
   let hasSpace = startOnNewline
@@ -52,7 +53,12 @@ export function resolveProps(
       reqSpace = false
     }
     if (tab) {
-      if (atNewline && token.type !== 'comment' && token.type !== 'newline') {
+      if (
+        atNewline &&
+        !atDocStart &&
+        token.type !== 'comment' &&
+        token.type !== 'newline'
+      ) {
         onError(tab, 'TAB_AS_INDENT', 'Tabs are not allowed as indentation')
       }
       tab = null
@@ -64,7 +70,9 @@ export function resolveProps(
         // In a flow collection, only the parser handles indent.
         if (
           !flow &&
-          (indicator !== 'doc-start' || next?.type !== 'flow-collection') &&
+          (!atDocStart ||
+            next?.type === 'block-map' ||
+            next?.type === 'block-seq') &&
           token.source.includes('\t')
         ) {
           tab = token
@@ -88,7 +96,11 @@ export function resolveProps(
       case 'newline':
         if (atNewline) {
           if (comment) comment += token.source
-          else if (!found || indicator !== 'seq-item-ind') spaceBefore = true
+          else if (
+            !found ||
+            (indicator !== 'seq-item-ind' && indicator !== 'explicit-key-ind')
+          )
+            spaceBefore = true
         } else commentSep += token.source
         atNewline = true
         hasNewline = true

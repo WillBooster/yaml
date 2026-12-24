@@ -37,6 +37,43 @@ function findNonEmptyIndex(list: SourceToken[]) {
   return -1
 }
 
+/**
+ * Find the newlines after an empty node, starting from the last token that
+ * belongs to it. A comment does so if it has more than `indent`.
+ */
+function findTrailingNewlines(list: SourceToken[], indent: number) {
+  const nl: number[] = []
+  for (let i = 0; i < list.length; ++i) {
+    const st = list[i]
+    switch (st.type) {
+      case 'newline':
+        nl.push(i)
+        break
+      case 'space':
+        break
+      case 'comment':
+        if (st.indent > indent) nl.length = 0
+        break
+      default:
+        nl.length = 0
+    }
+  }
+  return nl
+}
+
+/**
+ * If an empty node is followed by an empty line, remove that line and all after
+ * it from `list`, for the next item of its collection or, via `pop()`, of the
+ * parent of that.
+ */
+function splitAtEmptyLine(list: SourceToken[], indent: number) {
+  const [first, second] = findTrailingNewlines(list, indent)
+  if (second === undefined) return null
+  for (let i = first + 1; i < second; ++i)
+    if (list[i].type !== 'space') return null
+  return list.splice(first + 1)
+}
+
 function isFlowToken(
   token: Token | null | undefined
 ): token is FlowScalar | FlowCollection {
@@ -234,6 +271,7 @@ export class Parser {
 
     if (this.atScalar) {
       this.atScalar = false
+      this.addNewLines()
       this.step()
       this.offset += source.length
       return
@@ -242,6 +280,7 @@ export class Parser {
     const type = tokenType(source)
     if (!type) {
       const message = `Not a YAML token: ${source}`
+      this.addNewLines()
       this.pop({ type: 'error', offset: this.offset, message, source })
       this.offset += source.length
     } else if (type === 'scalar') {
@@ -252,6 +291,11 @@ export class Parser {
       this.type = type
       this.step()
       switch (type) {
+        case 'single-quoted-scalar':
+        case 'double-quoted-scalar':
+          this.addNewLines()
+          this.atNewLine = false
+          break
         case 'newline':
           this.atNewLine = true
           this.indent = 0
@@ -272,6 +316,15 @@ export class Parser {
           this.atNewLine = false
       }
       this.offset += source.length
+    }
+  }
+
+  private addNewLines() {
+    if (!this.onNewLine) return
+    let nl = this.source.indexOf('\n') + 1
+    while (nl !== 0) {
+      this.onNewLine(this.offset + nl)
+      nl = this.source.indexOf('\n', nl) + 1
     }
   }
 
@@ -530,13 +583,6 @@ export class Parser {
         // block-scalar source includes trailing newline
         this.atNewLine = true
         this.indent = 0
-        if (this.onNewLine) {
-          let nl = this.source.indexOf('\n') + 1
-          while (nl !== 0) {
-            this.onNewLine(this.offset + nl)
-            nl = this.source.indexOf('\n', nl) + 1
-          }
-        }
         this.pop()
         break
       /* istanbul ignore next should not happen */
@@ -596,22 +642,7 @@ export class Parser {
       // For empty nodes, assign newline-separated not indented empty tokens to following node
       let start: SourceToken[] = []
       if (atNextItem && it.sep && !it.value) {
-        const nl: number[] = []
-        for (let i = 0; i < it.sep.length; ++i) {
-          const st = it.sep[i]
-          switch (st.type) {
-            case 'newline':
-              nl.push(i)
-              break
-            case 'space':
-              break
-            case 'comment':
-              if (st.indent > map.indent) nl.length = 0
-              break
-            default:
-              nl.length = 0
-          }
-        }
+        const nl = findTrailingNewlines(it.sep, map.indent)
         if (nl.length >= 2) start = it.sep.splice(nl[1])
       }
 
@@ -756,14 +787,39 @@ export class Parser {
             this.stack.push(bv)
             return
           }
+          if (start.length > 0) map.items.push({ start })
         }
       }
+    } else if (it.sep && !it.value) {
+      const start = splitAtEmptyLine(it.sep, this.indent)
+      if (start) map.items.push({ start })
     }
     this.pop()
     this.step()
   }
 
   private blockSequence(seq: BlockSequence) {
+    const it = seq.items[seq.items.length - 1]
+    if (
+      !it.value &&
+      this.indent <= seq.indent &&
+      includesToken(it.start, 'seq-item-ind')
+    ) {
+      switch (this.type) {
+        case 'space':
+        case 'comment':
+        case 'newline':
+          break
+        default: {
+          const start = splitAtEmptyLine(it.start, this.indent)
+          if (start) seq.items.push({ start })
+        }
+      }
+    }
+    this.blockSequenceItem(seq)
+  }
+
+  private blockSequenceItem(seq: BlockSequence) {
     const it = seq.items[seq.items.length - 1]
     switch (this.type) {
       case 'newline':
@@ -906,13 +962,6 @@ export class Parser {
   private flowScalar(
     type: 'alias' | 'scalar' | 'single-quoted-scalar' | 'double-quoted-scalar'
   ) {
-    if (this.onNewLine) {
-      let nl = this.source.indexOf('\n') + 1
-      while (nl !== 0) {
-        this.onNewLine(this.offset + nl)
-        nl = this.source.indexOf('\n', nl) + 1
-      }
-    }
     return {
       type,
       offset: this.offset,

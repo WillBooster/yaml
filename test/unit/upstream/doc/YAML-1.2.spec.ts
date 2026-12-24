@@ -953,6 +953,7 @@ Chomping: |
 ---
 foo`,
       tgt: ['foo'],
+      errors: [['The %YAML directive must be given at most once']],
       special(src) {
         const doc = YAML.parseDocument(src)
         expect(doc.directives.yaml).toMatchObject({
@@ -976,6 +977,7 @@ foo`,
 ---
 bar`,
       tgt: ['bar'],
+      errors: [['The ! handle must be set at most once']],
       special(src) {
         const doc = YAML.parseDocument(src)
         expect(doc.directives.tags).toMatchObject({

@@ -267,6 +267,12 @@ export class Composer<
     forceDoc = false,
     endOffset = -1
   ): Generator<Document.Parsed<Contents, Strict>, void, unknown> {
+    if (this.atDirectives)
+      this.onError(
+        Math.max(endOffset, 0),
+        'MISSING_CHAR',
+        'Missing directives-end indicator line'
+      )
     if (this.doc) {
       this.decorate(this.doc, true)
       yield this.doc
@@ -277,12 +283,6 @@ export class Composer<
         Contents,
         Strict
       >
-      if (this.atDirectives)
-        this.onError(
-          endOffset,
-          'MISSING_CHAR',
-          'Missing directives-end indicator line'
-        )
       doc.range = [0, endOffset, endOffset]
       this.decorate(doc, false)
       yield doc

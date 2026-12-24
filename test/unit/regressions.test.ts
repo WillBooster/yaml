@@ -80,9 +80,148 @@ describe('YAML 1.1', () => {
     expect(YAML.parse(source, { version: '1.1' }).toISOString()).toBe(expected);
   });
 
+  test.each(['3E0', '1e3', '1.5e3', '.', '+.', '._', '08'])('%s is a string (`eemeli/yaml#735`)', (source) => {
+    expect(YAML.parse(source, { version: '1.1' })).toBe(source);
+  });
+
+  test.each([
+    [1e21, '1.0e+21\n'],
+    [-2e-7, '-2.0e-7\n'],
+    [1.5e300, '1.5e+300\n'],
+  ])('the number %d is written as a float', (value, expected) => {
+    expect(YAML.stringify(value, { version: '1.1' })).toBe(expected);
+    expect(YAML.parse(expected, { version: '1.1' })).toBe(value);
+  });
+
+  test.each(['0x_', '0b_', '0_'])('%s is zero, also as a bigint', (source) => {
+    expect(YAML.parse(source, { version: '1.1' })).toBe(0);
+    expect(YAML.parse(source, { intAsBigInt: true, version: '1.1' })).toBe(0n);
+  });
+
+  test('editing a clone of an ordered map leaves the original as is', () => {
+    const document = YAML.parseDocument('!!omap\n- a: 1\n', { version: '1.1' });
+    const clone = document.clone();
+    clone.set('b', 2);
+    expect(document.toString()).toBe('!!omap\n- a: 1\n');
+    expect(clone.toString()).toBe('!!omap\n- a: 1\n- b: 2\n');
+    document.setIn(['c', 'd'], 3);
+    expect(document.getIn(['c', 'd'])).toBe(3);
+  });
+
   test('a view writes only its own bytes as binary (`eemeli/yaml#747`)', () => {
     const view = new Uint8Array([9, 9, 0, 1, 2, 255]).subarray(2);
     const parsed = YAML.parse(YAML.stringify(view, { version: '1.1' }), { version: '1.1' });
     expect([...parsed]).toEqual([0, 1, 2, 255]);
   });
+});
+
+describe('blank lines and comments keep their place when a document is written', () => {
+  test.each([
+    ['after an empty value (`eemeli/yaml#639`)', 'a:\n  b:\n\nc:\n'],
+    ['after a nested empty value (`eemeli/yaml#717`)', '- a:\n\n- b\n'],
+    ['after a comment that follows an empty value', 'a:\n  b:\n\n#c\nd: 1\n'],
+    ['after an empty item', '- \n\n- b\n'],
+    ['after a tagged empty value', '- a: !t ""\n\n- b\n'],
+    ['after a kept block scalar', '|+ #c\n  a\n\n#d\n'],
+    ['in an explicit document without contents', '---\n\n'],
+    ['before an explicit empty key', '? \n'],
+  ])('%s', (_name, source) => {
+    expect(YAML.parseDocument(source).toString()).toBe(source);
+  });
+
+  test.each(['---\n', '--- #c\n#d\n', '#c\n...\n', '- a:\n\n\n    !!null\n- b\n', '? \n\nc:\n'])(
+    'writing %j again changes nothing',
+    (source) => {
+      const output = YAML.parseDocument(source).toString();
+      expect(YAML.parseDocument(output).toString()).toBe(output);
+    }
+  );
+
+  test.each(['# a\u2028b\nk: 1\n', 'k: 1 # a\u2029b\n'])('a comment with a Unicode line separator in %j', (source) => {
+    expect(YAML.parseDocument(source).toString()).toBe(source);
+  });
+});
+
+describe('empty and mistagged nodes keep their value when written', () => {
+  test('null items in flow style', () => {
+    const document = YAML.parseDocument('- \n- "q"\n- \n');
+    expect(document.toString({ collectionStyle: 'flow' })).toBe('[ null, "q", null ]\n');
+  });
+
+  test.each(['!!str\na: 1\n', '!!int [ 1 ]\n', 'k: !!null\n  - 1\n'])(
+    'a scalar tag on a collection in %j',
+    (source) => {
+      const document = YAML.parseDocument(source, { logLevel: 'silent' });
+      expect(YAML.parseDocument(document.toString(), { logLevel: 'silent' }).toJS()).toEqual(document.toJS());
+    }
+  );
+
+  test('tags with characters that a URI must escape', () => {
+    const document = YAML.parseDocument('%TAG !e! tag:example.com,2000:\n---\n- !e!a%20b x\n- !e!%C3%A9%25 y\n');
+    const rewritten = YAML.parseDocument<YAML.YAMLSeq<YAML.Scalar>>(document.toString());
+    expect(rewritten.errors).toEqual([]);
+    expect(rewritten.contents?.items.map((item) => item.tag)).toEqual([
+      'tag:example.com,2000:a b',
+      'tag:example.com,2000:é%',
+    ]);
+  });
+
+  test('characters that are not printable in YAML', () => {
+    expect(YAML.stringify('a\u007F\u0085\u009F\uFFFE')).toBe(String.raw`"a\x7f\N\x9f\ufffe"` + '\n');
+  });
+
+  test('an anchor with a character that is a space only in JavaScript', () => {
+    expect(YAML.parseDocument('&a\u00A0b 1\n').toString()).toBe('&a\u00A0b 1\n');
+  });
+});
+
+describe('malformed input is reported', () => {
+  test.each([
+    ['content after an explicit key', '? a\n- b\n', 'MISSING_CHAR'],
+    ['text after a commented explicit key', '? a # c\n  b\n', 'MISSING_CHAR'],
+    ['a repeated %YAML directive', '%YAML 1.2\n%YAML 1.2\n---\n', 'BAD_DIRECTIVE'],
+    ['a repeated %TAG handle', '%TAG !e! !a\n%TAG !e! !b\n---\n', 'BAD_DIRECTIVE'],
+    ['directives after the last document', 'a\n...\n%YAML 1.2\n', 'MISSING_CHAR'],
+  ])('%s', (_name, source, code) => {
+    expect(YAML.parseDocument(source).errors.map((error) => error.code)).toEqual([code]);
+  });
+
+  test('directives without a document', () => {
+    const documents = YAML.parseAllDocuments('%YAML 1.2\n');
+    expect('empty' in documents && documents.errors.map((error) => error.code)).toEqual(['MISSING_CHAR']);
+  });
+});
+
+test.each([
+  ['\t1', 1],
+  ['--- # c\n\t|\n a\n', 'a\n'],
+  // oxlint-disable-next-line unicorn/no-null -- YAML has null.
+  ['\t', null],
+  ['\t&a x', 'x'],
+])('a tab before the scalar of the document %j is white space', (source, expected) => {
+  expect(YAML.parse(source)).toBe(expected);
+});
+
+test('lines are counted within text that is an error', () => {
+  const lineCounter = new YAML.LineCounter();
+  YAML.parseDocument('*b "\n  x\n"\n', { lineCounter });
+  expect(lineCounter.lineStarts).toEqual([0, 5, 9, 11]);
+});
+
+test.each([
+  ['spaces before an indicator', '- a:\n    - b\n    - c\n'],
+  ['an escaped single quote', "- 'it''s'\n- b\n"],
+  ['a block scalar with an explicit indent', '- |2+\n    a\n   b\n\n- c\n'],
+  ['a colon within a multiline scalar', 'a: b\n  c:d\n  e\nf: 1\n'],
+  ['a document marker', 'a: |\n  b\n---\n- ---x\n'],
+  ['an empty block scalar', 'a: |'],
+])('input in chunks is parsed like the whole: %s', (_name, source) => {
+  const expected = [...new YAML.Parser().parse(source)];
+  for (let size = 1; size < 5; size++) {
+    const parser = new YAML.Parser();
+    const tokens: YAML.CST.Token[] = [];
+    for (let i = 0; i < source.length; i += size) tokens.push(...parser.parse(source.slice(i, i + size), true));
+    tokens.push(...parser.parse(''));
+    expect(tokens).toEqual(expected);
+  }
 });

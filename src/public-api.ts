@@ -54,7 +54,9 @@ export function parseAllDocuments<
   const { lineCounter, prettyErrors } = parseOptions(options)
   const parser = new Parser(lineCounter?.addNewLine)
   const composer = new Composer(options)
-  const docs = Array.from(composer.compose(parser.parse(source)))
+  const docs = Array.from(
+    composer.compose(parser.parse(source), false, source.length)
+  )
 
   if (prettyErrors && lineCounter)
     for (const doc of docs) {

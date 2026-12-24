@@ -198,7 +198,11 @@ export class Lexer {
     }
     this.atEnd = !incomplete
     let next: State | null = this.next ?? 'stream'
-    while (next && (incomplete || this.hasChars(1))) {
+    // A block scalar may be empty, but its token is still required
+    while (
+      next &&
+      (incomplete || this.hasChars(1) || next === 'block-scalar')
+    ) {
       next = this.parseNext(next)
       if (this.tokens.length > 0) {
         yield this.tokens
@@ -234,6 +238,7 @@ export class Lexer {
         : -1
     }
     if (ch === '-' || ch === '.') {
+      if (!this.atEnd && this.buffer.length < offset + 4) return offset
       const dt = this.buffer.substr(offset, 3)
       if ((dt === '---' || dt === '...') && isEmpty(this.buffer[offset + 3]))
         return -1
@@ -329,10 +334,10 @@ export class Lexer {
   }
 
   private parseLineStart() {
+    if (!this.atEnd && this.getLine() === null)
+      return this.setNext('line-start')
     const ch = this.charAt(0)
-    if (!ch && !this.atEnd) return this.setNext('line-start')
     if (ch === '-' || ch === '.') {
-      if (!this.atEnd && !this.hasChars(4)) return this.setNext('line-start')
       const s = this.peek(3)
       if ((s === '---' || s === '...') && isEmpty(this.charAt(3))) {
         this.pushCount(3)
@@ -360,9 +365,9 @@ export class Lexer {
   }
 
   private parseDocument() {
+    if (!this.atEnd && this.getLine() === null) return this.setNext('doc')
     this.pushSpaces(true)
-    const line = this.getLine()
-    if (line === null) return this.setNext('doc')
+    const line = this.getLine()!
     let n = this.pushIndicators()
     switch (line[n]) {
       case '#':
@@ -401,6 +406,7 @@ export class Lexer {
   }
 
   private parseFlowCollection() {
+    const start = this.pos
     let nl: number, sp: number
     let indent = -1
     do {
@@ -414,7 +420,12 @@ export class Lexer {
       sp += this.pushSpaces(true)
     } while (nl + sp > 0)
     const line = this.getLine()
-    if (line === null) return this.setNext('flow')
+    if (line === null) {
+      // The indent needs to be found again once the line is complete
+      this.pos = start
+      this.tokens.length = 0
+      return this.setNext('flow')
+    }
     if (
       (indent !== -1 && indent < this.indentNext && line[0] !== '#') ||
       (indent === 0 &&
@@ -489,6 +500,8 @@ export class Lexer {
     if (quote === "'") {
       while (end !== -1 && this.buffer[end + 1] === "'")
         end = this.buffer.indexOf("'", end + 2)
+      if (!this.atEnd && end === this.buffer.length - 1)
+        return this.setNext('quoted-scalar')
     } else {
       // double-quote
       while (end !== -1) {
@@ -534,6 +547,7 @@ export class Lexer {
   }
 
   private parseBlockScalar() {
+    const { indentNext } = this
     let nl = this.pos - 1 // may be -1 if this.pos === 0
     let indent = 0
     let ch: string
@@ -562,13 +576,17 @@ export class Lexer {
         this.indentNext =
           this.blockScalarIndent + (this.indentNext === 0 ? 1 : this.indentNext)
       }
+      let cs: number
       do {
-        const cs = this.continueScalar(nl + 1)
+        cs = this.continueScalar(nl + 1)
         if (cs === -1) break
         nl = this.buffer.indexOf('\n', cs)
       } while (nl !== -1)
-      if (nl === -1) {
-        if (!this.atEnd) return this.setNext('block-scalar')
+      if (nl === -1 && cs !== -1) {
+        if (!this.atEnd) {
+          this.indentNext = indentNext
+          return this.setNext('block-scalar')
+        }
         nl = this.buffer.length
       }
     }
@@ -581,6 +599,10 @@ export class Lexer {
     if (ch === '\t') {
       while (ch === '\t' || ch === ' ' || ch === '\r' || ch === '\n')
         ch = this.buffer[++i]
+      if (!ch && !this.atEnd) {
+        this.indentNext = indentNext
+        return this.setNext('block-scalar')
+      }
       nl = i - 1
     } else if (!this.blockScalarKeep) {
       do {
@@ -606,6 +628,7 @@ export class Lexer {
     while ((ch = this.buffer[++i])) {
       if (ch === ':') {
         const next = this.buffer[i + 1]
+        if (!next && !this.atEnd) return this.setNext('plain-scalar')
         if (isEmpty(next) || (inFlow && flowIndicatorChars.has(next))) break
         end = i
       } else if (isEmpty(ch)) {
