@@ -58,6 +58,10 @@ export function stringifyPair(
     () => (chompKeep = true)
   )
 
+  // After the `:`, the comment of an empty key would be that of the value
+  if (keyComment && !keyCommentDone && !ctx.inFlow && !simpleKeys)
+    explicitKey ||= /^(?:[&!]\S*\s?)*$/.test(str)
+
   if (!explicitKey && !ctx.inFlow && str.length > 1024) {
     if (simpleKeys)
       throw new Error(
@@ -83,7 +87,7 @@ export function stringifyPair(
   if (explicitKey) {
     if (keyComment)
       str += lineComment(str, ctx.indent, commentString(keyComment))
-    str = `? ${str}\n${indent}:`
+    str = `?${str[0] === ' ' ? '' : ' '}${str}\n${indent}:`
   } else {
     str = `${str}:`
     if (keyComment)

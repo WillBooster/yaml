@@ -71,6 +71,11 @@ test('an empty key after a key without a value stays a key', () => {
   expect(document.toString()).toBe(source);
 });
 
+test('a key that starts with a colon after a key without a value is no empty key', () => {
+  const source = '? - a\n:foo: x\n';
+  expect(YAML.parseDocument(source).toString()).toBe(source);
+});
+
 test('an empty key after an explicit key with an empty value belongs to the same map', () => {
   const source = '? - a\n:\n: b\n';
   const document = YAML.parseDocument(source);
@@ -434,6 +439,8 @@ test.each([
   'a:\n  b:\n\n# c\n&k : b\n',
   'a: 1\n# c\n!!null : b\n',
   '---\n\n: two\n',
+  'a: 1\n# c\n? &k # d\n:\n  b\n',
+  '? # c\n:\n  b\n',
 ])('the comments of %j stay where they are', (source) => {
   expect(YAML.parseDocument(source, { logLevel: 'silent' }).toString()).toBe(source);
 });
