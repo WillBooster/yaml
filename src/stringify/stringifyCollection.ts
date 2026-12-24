@@ -43,6 +43,7 @@ function stringifyBlockCollection(
     indent: itemIndent
   }
 
+  let afterLoneKey = false
   let chompKeep = false // flag for the preceding node's status
   const lines: string[] = []
   for (let i = 0; i < items.length; ++i) {
@@ -67,6 +68,9 @@ function stringifyBlockCollection(
       () => (comment = null),
       () => (chompKeep = true)
     )
+    // Without its own `?`, an empty key would add a value to the previous key
+    if (afterLoneKey && str[0] === ':') str = `? \n${indent}${str}`
+    afterLoneKey = isPair(item) && item.value == null && str[0] === '?'
     if (comment) {
       const lc = lineComment(str, itemIndent, commentString(comment))
       str = str ? str + lc : lc.replace(/^ /, '')
