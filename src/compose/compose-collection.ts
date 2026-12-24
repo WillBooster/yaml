@@ -31,10 +31,11 @@ function resolveCollection(
         ? resolveBlockSeq(CN, ctx, token, onError, tag)
         : resolveFlowCollection(CN, ctx, token, onError, tag)
 
-  // Drop the spare capacity of the array, which is large for a small collection
-  coll.items = coll.items.slice() as typeof coll.items
-
   const Coll = coll.constructor as typeof YAMLMap | typeof YAMLSeq
+
+  // Drop the spare capacity of the array, which is large for a small collection
+  if (Coll === YAMLMap || Coll === YAMLSeq)
+    coll.items = coll.items.slice() as typeof coll.items
 
   // If we got a tagName matching the class, or the tag name is '!',
   // then use the tagName from the node class used to create it.
