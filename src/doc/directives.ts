@@ -41,8 +41,8 @@ export class Directives {
    */
   private atNextDocument?: boolean
 
-  /** The handles of the current document's `%TAG` directives */
-  private tagHandles?: Set<string>
+  /** The `%YAML` and `%TAG handle` directives given for the current document */
+  private given?: Set<string>
 
   constructor(yaml?: Directives['yaml'], tags?: Directives['tags']) {
     this.yaml = Object.assign({}, Directives.defaultYaml, yaml)
@@ -62,7 +62,7 @@ export class Directives {
    */
   atDocument(): Directives {
     const res = new Directives(this.yaml, this.tags)
-    this.tagHandles = undefined
+    this.given = undefined
     switch (this.yaml.version) {
       case '1.1':
         this.atNextDocument = true
@@ -101,15 +101,13 @@ export class Directives {
           if (parts.length < 2) return false
         }
         const [handle, prefix] = parts
-        this.tagHandles ??= new Set()
-        if (this.tagHandles.has(handle))
+        if (!this.addGiven(`%TAG ${handle}`))
           onError(0, `The ${handle} handle must be set at most once`)
-        this.tagHandles.add(handle)
         this.tags[handle] = prefix
         return true
       }
       case '%YAML': {
-        if (this.yaml.explicit)
+        if (!this.addGiven('%YAML'))
           onError(0, 'The %YAML directive must be given at most once')
         this.yaml.explicit = true
         if (parts.length !== 1) {
@@ -130,6 +128,12 @@ export class Directives {
         onError(0, `Unknown directive ${name}`, true)
         return false
     }
+  }
+
+  /** @returns `false` if `directive` was already given for this document */
+  private addGiven(directive: string) {
+    this.given ??= new Set()
+    return this.given.size < this.given.add(directive).size
   }
 
   /**
