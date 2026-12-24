@@ -6,6 +6,9 @@
     "importHelpers": false,
     "noEmit": true,
     "noUncheckedIndexedAccess": true,
+    "paths": {
+      "yaml": ["./src/index.ts"]
+    },
     "resolveJsonModule": true,
     "rootDir": ".",
     "types": ["bun", "vitest/globals"]

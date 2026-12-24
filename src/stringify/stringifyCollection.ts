@@ -37,7 +37,11 @@ function stringifyBlockCollection(
     indent,
     options: { commentString }
   } = ctx
-  const itemCtx = Object.assign({}, ctx, { indent: itemIndent, type: null })
+  const itemCtx = Object.assign({}, ctx, {
+    blockIndentSize: itemIndent.length - indent.length,
+    indent: itemIndent,
+    type: null
+  })
 
   let chompKeep = false // flag for the preceding node's status
   const lines: string[] = []

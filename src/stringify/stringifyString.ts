@@ -123,7 +123,12 @@ function doubleQuotedString(value: string, ctx: StringifyContext) {
             }
             str += indent
             // space after newline needs to be escaped to not be folded
-            if (json[i + 2] === ' ') str += '\\'
+            // (one before another newline gets escaped at the loop start)
+            if (
+              json[i + 2] === ' ' &&
+              !(json[i + 3] === '\\' && json[i + 4] === 'n')
+            )
+              str += '\\'
             i += 1
             start = i + 1
           }
@@ -186,13 +191,22 @@ function blockString(
   const { blockQuote, commentString, lineWidth } = ctx.options
   // 1. Block can't end in whitespace unless the last line is non-empty.
   // 2. Strings consisting of only whitespace are best rendered explicitly.
-  if (!blockQuote || /\n[\t ]+$/.test(value)) {
+  if (!blockQuote || /\n[\t ]+$|^[\n ]* \n*$/.test(value)) {
     return quotedString(value, ctx)
   }
 
+  const startWithSpace = /^\n* /.test(value)
   const indent =
     ctx.indent ||
-    (ctx.forceBlockIndent || containsDocumentMarker(value) ? '  ' : '')
+    (ctx.forceBlockIndent || containsDocumentMarker(value)
+      ? '  '
+      : startWithSpace
+        ? ' '
+        : '')
+  // At the root, the indicator is relative to a parent indent of 0
+  const indentSize = ctx.indent ? (ctx.blockIndentSize ?? 2) : indent.length
+  // The indicator is a single digit
+  if (startWithSpace && indentSize > 9) return quotedString(value, ctx)
   const literal =
     blockQuote === 'literal'
       ? true
@@ -201,7 +215,17 @@ function blockString(
         : type === Scalar.BLOCK_LITERAL
           ? true
           : !lineLengthOverLimit(value, lineWidth, indent.length)
-  if (!value) return literal ? '|\n' : '>\n'
+  if (!value) {
+    // Without an indicator, a comment after the document would be its content
+    const needsIndicator =
+      ctx.forceBlockIndent && !ctx.indent && !ctx.doc.directives?.docEnd
+    let header = needsIndicator ? '2' : ''
+    if (comment) {
+      header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+      if (onComment) onComment()
+    }
+    return `${literal ? '|' : '>'}${header}\n`
+  }
 
   // determine chomping from whitespace at value end
   let chomp: '' | '-' | '+'
@@ -227,14 +251,12 @@ function blockString(
   }
 
   // determine indent indicator from whitespace at value start
-  let startWithSpace = false
   let startEnd: number
   let startNlPos = -1
   for (startEnd = 0; startEnd < value.length; ++startEnd) {
     const ch = value[startEnd]
-    if (ch === ' ') startWithSpace = true
-    else if (ch === '\n') startNlPos = startEnd
-    else break
+    if (ch === '\n') startNlPos = startEnd
+    else if (ch !== ' ') break
   }
   let start = value.substring(
     0,
@@ -245,7 +267,6 @@ function blockString(
     start = start.replace(/\n+/g, `$&${indent}`)
   }
 
-  const indentSize = indent ? '2' : '1' // root is at -1
   // Leading | or > is added later
   let header = (startWithSpace ? indentSize : '') + chomp
   if (comment) {
@@ -254,11 +275,15 @@ function blockString(
   }
 
   if (!literal) {
-    const foldedValue = value
-      .replace(/\n+/g, '\n$&')
-      .replace(/(?:^|\n)([\t ].*)(?:([\n\t ]*)\n(?![\n\t ]))?/g, '$1$2') // more-indented lines aren't folded
-      //                ^ more-ind. ^ empty     ^ capture next empty lines only at end of indent
-      .replace(/\n+/g, `$&${indent}`)
+    // A line break is folded unless a line on either side of it is more-indented
+    const isMoreIndented = (lineStart: number) =>
+      value[lineStart] === ' ' || value[lineStart] === '\t'
+    const foldedValue = value.replace(/\n+/g, (breaks, offset: number) =>
+      isMoreIndented(value.lastIndexOf('\n', offset - 1) + 1) ||
+      isMoreIndented(offset + breaks.length)
+        ? `${breaks}${indent}`
+        : `\n${breaks}${indent}`
+    )
     let literalFallback = false
     const foldOptions = getFoldOptions(ctx, true)
     if (blockQuote !== 'folded' && type !== Scalar.BLOCK_FOLDED) {
@@ -294,14 +319,14 @@ function plainString(
     return quotedString(value, ctx)
   }
   if (
-    /^[\n\t ,[\]{}#&*!|>'"%@`]|^[?-]$|^[?-][ \t]|[\n:][ \t]|[ \t]\n|[\n\t ]#|[\n\t :]$/.test(
+    /^[\n\t ,[\]{}#&*!|>'"%@`]|^[?-]$|^[?-][\n\t ]|[\n:][ \t]|[\t :]\n|[\n\t ]#|[\n\t :]$/.test(
       value
     )
   ) {
     // not allowed:
     // - '-' or '?'
-    // - start with an indicator character (except [?:-]) or /[?-] /
-    // - '\n ', ': ' or ' \n' anywhere
+    // - start with an indicator character (except [?:-]) or /[?-]\s/
+    // - '\n ', ': ', ' \n' or ':\n' anywhere
     // - '#' not preceded by a non-space char
     // - end with ' ' or ':'
     return implicitKey || inFlow || !value.includes('\n')
@@ -354,8 +379,9 @@ export function stringifyString(
 
   let { type } = item
   if (type !== Scalar.QUOTE_DOUBLE) {
-    // force double quotes on control characters & unpaired surrogates
-    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}]/u.test(ss.value))
+    // force double quotes on control characters, unpaired surrogates & byte
+    // order marks, which a parser may drop from the start of an unquoted string
+    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}\uFEFF]/u.test(ss.value))
       type = Scalar.QUOTE_DOUBLE
   }
 

@@ -66,13 +66,13 @@ export const omap: CollectionTag = {
 
   resolve(seq, onError) {
     const pairs = resolvePairs(seq, onError)
-    const seenKeys: unknown[] = []
+    const seenKeys = new Set<unknown>()
     for (const { key } of pairs.items) {
       if (isScalar(key)) {
-        if (seenKeys.includes(key.value)) {
+        if (seenKeys.has(key.value)) {
           onError(`Ordered maps must not include duplicate keys: ${key.value}`)
         } else {
-          seenKeys.push(key.value)
+          seenKeys.add(key.value)
         }
       }
     }

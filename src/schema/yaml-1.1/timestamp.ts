@@ -97,8 +97,10 @@ export const timestamp: ScalarTag & { test: RegExp } = {
       throw new Error('!!timestamp expects a date, starting with yyyy-mm-dd')
     const [, year, month, day, hour, minute, second] = match.map(Number)
     const millisec = match[7] ? Number((match[7] + '00').substr(1, 3)) : 0
+    // Date.UTC() takes years 0-99 as 1900-1999. The Gregorian calendar repeats
+    // every 400 years, or 146097 days.
     let date = Date.UTC(
-      year,
+      year + 400,
       month - 1,
       day,
       hour || 0,
@@ -106,10 +108,11 @@ export const timestamp: ScalarTag & { test: RegExp } = {
       second || 0,
       millisec
     )
+    date -= 146097 * 24 * 60 * 60 * 1000
     const tz = match[8]
     if (tz && tz !== 'Z') {
       let d = parseSexagesimal(tz, false)
-      if (Math.abs(d) < 30) d *= 60
+      if (!tz.includes(':')) d *= 60
       date -= 60000 * d
     }
     return new Date(date)

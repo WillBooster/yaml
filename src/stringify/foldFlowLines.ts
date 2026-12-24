@@ -58,8 +58,10 @@ export function foldFlowLines(
   const escapedFolds: Record<number, boolean> = {}
   let end = lineWidth - indent.length
   if (typeof indentAtStart === 'number') {
-    if (indentAtStart > lineWidth - Math.max(2, minContentWidth)) folds.push(0)
-    else end = lineWidth - indentAtStart
+    if (indentAtStart > lineWidth - Math.max(2, minContentWidth)) {
+      // In a block scalar, this would add an empty line to its contents
+      if (mode !== FOLD_BLOCK) folds.push(0)
+    } else end = lineWidth - indentAtStart
   }
   let split = undefined
   let prev = undefined
@@ -69,8 +71,14 @@ export function foldFlowLines(
   let escEnd = -1
   if (mode === FOLD_BLOCK) {
     i = consumeMoreIndentedLines(text, i, indent.length)
-    if (i !== -1) end = i + endStep
+    if (i !== -1) {
+      overflow = i > end && !/[^ \t] [^ \t]/.test(text.substring(0, end + 1))
+      end = i + indent.length + endStep
+    }
   }
+  // An unindented line must not look like a document marker
+  const isMarkerLine = (start: number) =>
+    !indent && /^(?:---|\.\.\.)(?:\s|$)/.test(text.substring(start, start + 4))
   for (let ch; (ch = text[(i += 1)]); ) {
     if (mode === FOLD_QUOTED && ch === '\\') {
       escStart = i
@@ -104,7 +112,14 @@ export function foldFlowLines(
       ) {
         // space surrounded by non-space can be replaced with newline + indent
         const next = text[i + 1]
-        if (next && next !== ' ' && next !== '\n' && next !== '\t') split = i
+        if (
+          next &&
+          next !== ' ' &&
+          next !== '\n' &&
+          next !== '\t' &&
+          !isMarkerLine(i + 1)
+        )
+          split = i
       }
       if (i >= end) {
         if (split) {
@@ -112,14 +127,25 @@ export function foldFlowLines(
           end = split + endStep
           split = undefined
         } else if (mode === FOLD_QUOTED) {
-          // white-space collected at end may stretch past lineWidth
-          while (prev === ' ' || prev === '\t') {
-            prev = ch
-            ch = text[(i += 1)]
-            overflow = true
-          }
           // Account for newline escape, but don't break preceding escape
-          const j = i > escEnd + 1 ? i - 2 : escStart - 1
+          let j = i > escEnd + 1 ? i - 2 : escStart - 1
+          if (prev === ' ' || prev === '\t') {
+            if (i !== escEnd) {
+              // white-space collected at end may stretch past lineWidth
+              while (ch === ' ' || ch === '\t') ch = text[(i += 1)]
+              j = i -= 1
+              if (text[i + 1] !== '\\') i += 1
+            }
+            // The start of an escape must be left for the next round
+            if (text[i + 1] !== '\\') i += 1
+            ch = text[i]
+          }
+          if (isMarkerLine(j + 1)) {
+            // Fold within the marker instead
+            i = Math.max(i, j + 1)
+            prev = text[i]
+            continue
+          }
           // Bail out if lineWidth & minContentWidth are shorter than an escape string
           if (escapedFolds[j]) return text
           folds.push(j)
@@ -155,8 +181,9 @@ export function foldFlowLines(
  */
 function consumeMoreIndentedLines(text: string, i: number, indent: number) {
   let end = i
-  let start = i + 1
-  let ch = text[start]
+  // Unlike the later ones, the first line of the text does not include its indent
+  let start = i === -1 ? -indent : i + 1
+  let ch = text[i + 1]
   while (ch === ' ' || ch === '\t') {
     if (i < start + indent) {
       ch = text[++i]
