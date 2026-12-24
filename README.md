@@ -70,7 +70,8 @@ Fixed when reading:
 Reported as errors, as the YAML specification requires:
 
 - Content after an explicit key without a `:`, as in `? a\n- b`, which `yaml` drops silently.
-- Control characters that are not escaped, unless `strict` is `false`.
+- C0 control characters (U+0000 to U+001F, except for tabs and line breaks) that are not escaped, unless `strict` is
+  `false`.
 - Repeated `%YAML` directives, repeated handles of `%TAG` directives, and directives that no document follows.
 
 Faster:

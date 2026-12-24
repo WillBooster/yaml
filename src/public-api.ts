@@ -30,7 +30,7 @@ function parseOptions(options: ParseOptions) {
 }
 
 /**
- * Control characters other than tabs and line breaks must be escaped in YAML.
+ * C0 control characters other than tabs and line breaks must be escaped in YAML.
  * Only the first one of each document is reported.
  */
 function checkControlChars(
@@ -45,7 +45,7 @@ function checkControlChars(
     const { errors, end } = docs[i]
     if (match.index >= end) continue
     const code = match[0].charCodeAt(0).toString(16).padStart(2, '0')
-    const msg = `Control character \\x${code} must be escaped in a double-quoted scalar`
+    const msg = `Control character \\x${code} must be escaped, which requires a double-quoted scalar`
     const pos: [number, number] = [match.index, match.index + 1]
     errors.push(new YAMLParseError(pos, 'UNEXPECTED_TOKEN', msg))
     re.lastIndex = end
@@ -98,9 +98,9 @@ export function parseAllDocuments<
   }
 
   if (prettyErrors && lineCounter)
-    for (const doc of docs) {
-      doc.errors.forEach(prettifyError(source, lineCounter))
-      doc.warnings.forEach(prettifyError(source, lineCounter))
+    for (const { errors, warnings } of docs.length > 0 ? docs : [info]) {
+      errors.forEach(prettifyError(source, lineCounter))
+      warnings.forEach(prettifyError(source, lineCounter))
     }
 
   type DocType = Contents extends ParsedNode
