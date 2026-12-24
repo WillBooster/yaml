@@ -1,17 +1,18 @@
 {
-  "name": "yaml",
-  "version": "2.9.1",
+  "name": "@willbooster/yaml",
+  "version": "0.0.0-semantically-released",
   "license": "ISC",
   "author": "Eemeli Aro <eemeli@gmail.com>",
-  "funding": "https://github.com/sponsors/eemeli",
-  "repository": "github:eemeli/yaml",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WillBooster/yaml.git"
+  },
   "description": "JavaScript parser and stringifier for YAML",
   "keywords": [
     "YAML",
     "parser",
     "stringifier"
   ],
-  "homepage": "https://eemeli.org/yaml/",
   "files": [
     "browser/",
     "dist/",
@@ -49,15 +50,9 @@
     "start": "node --enable-source-maps -i -e 'YAML=require(\"./dist/index.js\");const{parse,parseDocument,parseAllDocuments}=YAML'",
     "test": "jest --config config/jest.config.js",
     "test:all": "npm test && npm run test:types && npm run test:dist && npm run test:dist:types",
-    "test:browsers": "cd playground && npm test",
     "test:dist": "npm run build:node && jest --config config/jest.config.js",
     "test:dist:types": "tsc --allowJs --moduleResolution node --noEmit --target es5 dist/index.js",
     "test:types": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json",
-    "docs:install": "cd docs-slate && bundle install",
-    "predocs:deploy": "node docs/prepare-docs.mjs",
-    "docs:deploy": "cd docs-slate && ./deploy.sh",
-    "predocs": "node docs/prepare-docs.mjs",
-    "docs": "cd docs-slate && bundle exec middleman server",
     "preversion": "npm test && npm run build",
     "prepublishOnly": "npm run clean && npm test && npm run build"
   },
@@ -93,5 +88,12 @@
   },
   "engines": {
     "node": ">= 14.6"
+  },
+  "contributors": [
+    "WillBooster Inc."
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }
