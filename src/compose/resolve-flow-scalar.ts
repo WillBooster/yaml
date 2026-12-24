@@ -1,15 +1,8 @@
-import type { ErrorCode } from '../errors.ts'
 import type { Range } from '../nodes/Node.ts'
 import { Scalar } from '../nodes/Scalar.ts'
 import type { FlowScalar } from '../parse/cst.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveEnd } from './resolve-end.ts'
-
-type FlowScalarErrorHandler = (
-  offset: number,
-  code: ErrorCode,
-  message: string
-) => void
 
 export function resolveFlowScalar(
   scalar: FlowScalar,
@@ -24,22 +17,20 @@ export function resolveFlowScalar(
   const { offset, type, source, end } = scalar
   let _type: Scalar.PLAIN | Scalar.QUOTE_DOUBLE | Scalar.QUOTE_SINGLE
   let value: string
-  const _onError: FlowScalarErrorHandler = (rel, code, msg) =>
-    onError(offset + rel, code, msg)
   switch (type) {
     case 'scalar':
       _type = Scalar.PLAIN
-      value = plainValue(source, _onError)
+      value = plainValue(source, offset, onError)
       break
 
     case 'single-quoted-scalar':
       _type = Scalar.QUOTE_SINGLE
-      value = singleQuotedValue(source, _onError)
+      value = singleQuotedValue(source, offset, onError)
       break
 
     case 'double-quoted-scalar':
       _type = Scalar.QUOTE_DOUBLE
-      value = doubleQuotedValue(source, _onError)
+      value = doubleQuotedValue(source, offset, onError)
       break
 
     /* istanbul ignore next should not happen */
@@ -67,7 +58,11 @@ export function resolveFlowScalar(
   }
 }
 
-function plainValue(source: string, onError: FlowScalarErrorHandler) {
+function plainValue(
+  source: string,
+  offset: number,
+  onError: ComposeErrorHandler
+) {
   let badChar = ''
   switch (source[0]) {
     /* istanbul ignore next should not happen */
@@ -92,13 +87,21 @@ function plainValue(source: string, onError: FlowScalarErrorHandler) {
     }
   }
   if (badChar)
-    onError(0, 'BAD_SCALAR_START', `Plain value cannot start with ${badChar}`)
+    onError(
+      offset,
+      'BAD_SCALAR_START',
+      `Plain value cannot start with ${badChar}`
+    )
   return unfoldLines(source)
 }
 
-function singleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
+function singleQuotedValue(
+  source: string,
+  offset: number,
+  onError: ComposeErrorHandler
+) {
   if (source[source.length - 1] !== "'" || source.length === 1)
-    onError(source.length, 'MISSING_CHAR', "Missing closing 'quote")
+    onError(offset + source.length, 'MISSING_CHAR', "Missing closing 'quote")
   return unfoldLines(source.slice(1, -1)).replace(/''/g, "'")
 }
 
@@ -145,7 +148,11 @@ function unfoldLines(source: string) {
   return res + sep + (match?.[1] ?? '')
 }
 
-function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
+function doubleQuotedValue(
+  source: string,
+  scalarOffset: number,
+  onError: ComposeErrorHandler
+) {
   let res = ''
   // Copying the source in long slices uses much less time and memory than
   // doing so one character at a time.
@@ -172,11 +179,15 @@ function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
         while (next === ' ' || next === '\t') next = source[++i + 1]
       } else if (next === 'x' || next === 'u' || next === 'U') {
         const length = next === 'x' ? 2 : next === 'u' ? 4 : 8
-        res += parseCharCode(source, i + 1, length, onError)
+        res += parseCharCode(source, i + 1, length, scalarOffset, onError)
         i += length
       } else {
         const raw = source.substr(i - 1, 2)
-        onError(i - 1, 'BAD_DQ_ESCAPE', `Invalid escape sequence ${raw}`)
+        onError(
+          scalarOffset + i - 1,
+          'BAD_DQ_ESCAPE',
+          `Invalid escape sequence ${raw}`
+        )
         res += raw
       }
       start = i + 1
@@ -184,7 +195,11 @@ function doubleQuotedValue(source: string, onError: FlowScalarErrorHandler) {
   }
   res += source.substring(start, Math.max(start, source.length - 1))
   if (source[source.length - 1] !== '"' || source.length === 1)
-    onError(source.length, 'MISSING_CHAR', 'Missing closing "quote')
+    onError(
+      scalarOffset + source.length,
+      'MISSING_CHAR',
+      'Missing closing "quote'
+    )
   return res
 }
 
@@ -239,7 +254,8 @@ function parseCharCode(
   source: string,
   offset: number,
   length: number,
-  onError: FlowScalarErrorHandler
+  scalarOffset: number,
+  onError: ComposeErrorHandler
 ) {
   const cc = source.substr(offset, length)
   const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc)
@@ -248,7 +264,11 @@ function parseCharCode(
     return String.fromCodePoint(code)
   } catch {
     const raw = source.substr(offset - 2, length + 2)
-    onError(offset - 2, 'BAD_DQ_ESCAPE', `Invalid escape sequence ${raw}`)
+    onError(
+      scalarOffset + offset - 2,
+      'BAD_DQ_ESCAPE',
+      `Invalid escape sequence ${raw}`
+    )
     return raw
   }
 }

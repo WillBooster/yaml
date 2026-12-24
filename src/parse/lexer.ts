@@ -178,6 +178,19 @@ export class Lexer {
    * @returns A generator of lexical tokens
    */
   *lex(source: string, incomplete = false): Generator<string, void> {
+    for (const tokens of this.lexInBatches(source, incomplete)) yield* tokens
+  }
+
+  /**
+   * Like `lex()`, but with fewer iterations. Each array is only valid until the
+   * next one is requested.
+   *
+   * @internal
+   */
+  *lexInBatches(
+    source: string,
+    incomplete: boolean
+  ): Generator<readonly string[], void> {
     if (source) {
       if (typeof source !== 'string') throw TypeError('source is not a string')
       this.buffer = this.buffer ? this.buffer + source : source
@@ -187,8 +200,10 @@ export class Lexer {
     let next: State | null = this.next ?? 'stream'
     while (next && (incomplete || this.hasChars(1))) {
       next = this.parseNext(next)
-      for (let i = 0; i < this.tokens.length; ++i) yield this.tokens[i]
-      this.tokens.length = 0
+      if (this.tokens.length > 0) {
+        yield this.tokens
+        this.tokens.length = 0
+      }
     }
   }
 

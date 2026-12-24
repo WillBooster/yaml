@@ -19,11 +19,7 @@ export function composeScalar(
       ? resolveBlockScalar(ctx, token, onError)
       : resolveFlowScalar(token, ctx.options.strict, onError)
 
-  const tagName = tagToken
-    ? ctx.directives.tagName(tagToken.source, msg =>
-        onError(tagToken, 'TAG_RESOLVE_FAILED', msg)
-      )
-    : null
+  const tagName = tagToken ? resolveTagName(ctx, tagToken, onError) : null
 
   let tag: ScalarTag
   if (ctx.options.stringKeys && ctx.atKey) {
@@ -34,19 +30,10 @@ export function composeScalar(
     tag = findScalarTagByTest(ctx, value, token, onError)
   else tag = ctx.schema[SCALAR]
 
-  let scalar: Scalar
-  try {
-    const res = tag.resolve(
-      value,
-      msg => onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg),
-      ctx.options
-    )
-    scalar = isScalar(res) ? res : new Scalar(res)
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg)
-    scalar = new Scalar(value)
-  }
+  const scalar =
+    tag === ctx.schema[SCALAR]
+      ? new Scalar<unknown>(value)
+      : resolveScalar(ctx, tag, value, tagToken ?? token, onError)
   scalar.range = range
   scalar.source = value
   if (type) scalar.type = type
@@ -55,6 +42,40 @@ export function composeScalar(
   if (comment) scalar.comment = comment
 
   return scalar as Scalar.Parsed
+}
+
+// These are separate functions, as the closures in them would otherwise make
+// each call of their callers slower.
+
+export function resolveTagName(
+  { directives }: ComposeContext,
+  tagToken: SourceToken,
+  onError: ComposeErrorHandler
+) {
+  return directives.tagName(tagToken.source, msg =>
+    onError(tagToken, 'TAG_RESOLVE_FAILED', msg)
+  )
+}
+
+function resolveScalar(
+  { options }: ComposeContext,
+  tag: ScalarTag,
+  value: string,
+  token: FlowScalar | BlockScalar | SourceToken,
+  onError: ComposeErrorHandler
+): Scalar {
+  try {
+    const res = tag.resolve(
+      value,
+      msg => onError(token, 'TAG_RESOLVE_FAILED', msg),
+      options
+    )
+    return isScalar(res) ? res : new Scalar(res)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    onError(token, 'TAG_RESOLVE_FAILED', msg)
+    return new Scalar(value)
+  }
 }
 
 function findScalarTagByName(

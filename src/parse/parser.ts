@@ -211,9 +211,11 @@ export class Parser {
    */
   *parse(source: string, incomplete = false): Generator<Token, void> {
     if (this.onNewLine && this.offset === 0) this.onNewLine(0)
-    for (const lexeme of this.lexer.lex(source, incomplete)) {
-      this.advance(lexeme)
-      if (this.tokens.length > 0) yield* this.takeTokens()
+    for (const lexemes of this.lexer.lexInBatches(source, incomplete)) {
+      for (let i = 0; i < lexemes.length; ++i) {
+        this.advance(lexemes[i])
+        if (this.tokens.length > 0) yield* this.takeTokens()
+      }
     }
     if (!incomplete) yield* this.end()
   }
