@@ -91,6 +91,18 @@ test('the test of a built-in tag may be replaced', () => {
   }
 });
 
+test('the resolver of the string tag may be replaced', () => {
+  const stringTag = new YAML.Schema({ schema: 'core' }).tags.find((tag) => tag.tag === 'tag:yaml.org,2002:str');
+  const tag = stringTag as YAML.ScalarTag;
+  const originalResolve = tag.resolve;
+  tag.resolve = (value) => value.toUpperCase();
+  try {
+    expect(YAML.parse('- !!str a\n- "b"\n- c\n')).toEqual(['A', 'B', 'C']);
+  } finally {
+    tag.resolve = originalResolve;
+  }
+});
+
 test('looking up a key does not read properties of other keys', () => {
   const map = new YAML.YAMLMap();
   const key = {
@@ -173,6 +185,12 @@ describe('YAML 1.1', () => {
     expect(clone.toString()).toBe('!!omap\n- a: 1\n- b: 2\n');
     document.setIn(['c', 'd'], 3);
     expect(document.getIn(['c', 'd'])).toBe(3);
+  });
+
+  test('a key added to an ordered map comes last, also with sortMapEntries', () => {
+    const document = YAML.parseDocument('!!omap\n- z: 1\n- b: 2\n', { sortMapEntries: true, version: '1.1' });
+    document.set('a', 3);
+    expect(document.toString()).toBe('!!omap\n- z: 1\n- b: 2\n- a: 3\n');
   });
 
   test('a view writes only its own bytes as binary (`eemeli/yaml#747`)', () => {
@@ -350,6 +368,8 @@ test.each([
   '- # c\n\n- b\n',
   '- \n  # c\n\n- b\n',
   '- - # c\n  - b\n',
+  'a:\n  b:\n\n# c\n: b\n',
+  'a: 1\n# c\n: b\n',
 ])('the comments of %j stay where they are', (source) => {
   expect(YAML.parseDocument(source, { logLevel: 'silent' }).toString()).toBe(source);
 });
@@ -360,6 +380,7 @@ test.each<[string, string, (source: string) => unknown]>([
   ['single-quoted', `k: '${text}'`, (source) => YAML.parse(source).k],
   ['double-quoted', `k: "${text}"`, (source) => YAML.parse(source).k],
   ['multiline', `k: ${text}\n  ${text}`, (source) => YAML.parse(source).k],
+  ['long folded', `k: "${text}${`\\\n${' '.repeat(80)}x`.repeat(5000)}"`, (source) => YAML.parse(source).k],
   ['block', `k: |-\n  ${text}`, (source) => YAML.parse(source).k],
   ['key', `${text}: 1`, (source) => Object.keys(YAML.parse(source))[0]],
   ['comment', `# ${text}\n\nk: 1`, (source) => YAML.parseDocument(source).commentBefore],
