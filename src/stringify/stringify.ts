@@ -19,6 +19,8 @@ export type StringifyContext = {
   actualString?: boolean
   allNullValues?: boolean
   anchors: Set<string>
+  /** Indentation of a block scalar's contents, relative to its parent node */
+  blockIndentSize?: number
   doc: Document
   forceBlockIndent?: boolean
   implicitKey?: boolean

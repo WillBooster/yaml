@@ -70,14 +70,15 @@ export const prettifyError =
     error.message += ` at line ${line}, column ${col}`
 
     let ci = col - 1
-    let lineStr = src
-      .substring(lc.lineStarts[line - 1], lc.lineStarts[line])
-      .replace(/[\n\r]+$/, '')
+    const lineStart = lc.lineStarts[line - 1]
+    let lineEnd = lc.lineStarts[line] ?? src.length
+    while (lineEnd > lineStart && /[\n\r]/.test(src[lineEnd - 1])) lineEnd -= 1
+    let lineStr = src.substring(lineStart, lineEnd)
 
     // Trim to max 80 chars, keeping col position near the middle
     if (ci >= 60 && lineStr.length > 80) {
       const trimStart = Math.min(ci - 39, lineStr.length - 79)
-      lineStr = '…' + lineStr.substring(trimStart)
+      lineStr = '…' + lineStr.substring(trimStart, trimStart + 80)
       ci -= trimStart - 1
     }
     if (lineStr.length > 80) lineStr = lineStr.substring(0, 79) + '…'

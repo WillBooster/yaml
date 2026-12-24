@@ -5,7 +5,7 @@ const output: OutputOptions = { cleanDir: false, dir: 'dist', preserveModules: t
 
 export default defineConfig({
   external: [/^node:/],
-  input: { index: 'src/index.ts', util: 'src/util.ts', cli: 'src/cli.ts' },
+  input: { index: 'src/index.ts', util: 'src/util.ts' },
   output: [
     // Without `esModule: false`, CommonJS interop helpers would look for a `default` export instead of using the
     // whole module as the default import.

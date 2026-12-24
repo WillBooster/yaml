@@ -39,6 +39,7 @@ export function stringifyPair(
 
   ctx = Object.assign({}, ctx, {
     allNullValues: false,
+    blockIndentSize: indentStep.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
     indent: indent + indentStep
   })

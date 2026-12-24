@@ -3,17 +3,26 @@ import type { ParsedNode } from '../nodes/Node.ts'
 import type { Pair } from '../nodes/Pair.ts'
 import type { ComposeContext } from './compose-node.ts'
 
-export function mapIncludes(
+/**
+ * Create a function that tells if a map already includes a key.
+ *
+ * It must be called exactly once for each key of the map, in order, as it
+ * remembers the scalar keys to avoid comparing each key with all earlier ones.
+ */
+export function createMapIncludes(
   ctx: ComposeContext,
-  items: Pair<ParsedNode>[],
-  search: ParsedNode
-) {
+  items: Pair<ParsedNode>[]
+): (search: ParsedNode) => boolean {
   const { uniqueKeys } = ctx.options
-  if (uniqueKeys === false) return false
-  const isEqual =
-    typeof uniqueKeys === 'function'
-      ? uniqueKeys
-      : (a: ParsedNode, b: ParsedNode) =>
-          a === b || (isScalar(a) && isScalar(b) && a.value === b.value)
-  return items.some(pair => isEqual(pair.key, search))
+  if (uniqueKeys === false) return () => false
+  if (typeof uniqueKeys === 'function')
+    return search => items.some(pair => uniqueKeys(pair.key, search))
+  const seen = new Set<unknown>()
+  return search => {
+    // Unlike for a Set, NaN is not equal to itself in YAML keys
+    if (!isScalar(search) || Number.isNaN(search.value)) return false
+    if (seen.has(search.value)) return true
+    seen.add(search.value)
+    return false
+  }
 }

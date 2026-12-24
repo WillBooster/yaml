@@ -113,6 +113,7 @@ export abstract class NodeBase {
     const ctx: ToJSContext = {
       anchors: new Map(),
       doc,
+      exposeAnchors: typeof onAnchor === 'function',
       keep: true,
       mapAsMap: mapAsMap === true,
       mapKeyWarned: false,
