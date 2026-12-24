@@ -33,11 +33,44 @@ describe('strings keep their value when written', () => {
       expect(YAML.parse(YAML.stringify(value, { indent, indentSeq }))).toEqual(value);
   });
 
+  test('a quoted string that starts beyond the line width', () => {
+    const value = [['a b', { 'c d': '  "' }]];
+    for (const lineWidth of [3, 4, 5, 6])
+      expect(
+        YAML.parse(YAML.stringify(value, { defaultStringType: 'QUOTE_DOUBLE', lineWidth, minContentWidth: 2 }))
+      ).toEqual(value);
+  });
+
   test('a block scalar in a deeply indented position', () => {
     let value: unknown = `\n${'word '.repeat(10)}end`;
     for (let i = 0; i < 40; i++) value = { a: value };
     expect(YAML.parse(YAML.stringify(value, { blockQuote: 'folded' }))).toEqual(value);
   });
+});
+
+test.each([1, 2, 3, 4, 9])('collections as keys and their values are aligned with an indent of %d', (indent) => {
+  const collection = { a: 1, b: ['x', { c: 2, d: 3 }] };
+  const value = new Map<unknown, unknown>([
+    [collection, collection],
+    [['x', 'y'], new Map([[collection, ['x', 'y']]])],
+  ]);
+  const document = new YAML.Document([value]);
+  for (const indentSeq of [true, false]) {
+    const output = document.toString({ indent, indentSeq });
+    expect(YAML.parseDocument(output).toJSON()).toEqual(document.toJSON());
+  }
+});
+
+test('binary data is written with any line width', () => {
+  const value = { a: Buffer.from('some binary data') };
+  for (const lineWidth of [0, 5, 80]) {
+    const options = { lineWidth, minContentWidth: 0, version: '1.1' } as const;
+    expect(YAML.parse(YAML.stringify(value, options), options)).toEqual(value);
+  }
+});
+
+test('negative zero keeps its sign in the JSON schema', () => {
+  expect(YAML.parse(YAML.stringify(-0, { schema: 'json' }), { schema: 'json' })).toBe(-0);
 });
 
 test.each(['|5\n#c\n', '| #c\n', 'a: | #c\nb: 1\n', '- > #c\n- b\n'])(
@@ -219,9 +252,25 @@ test.each([
 ])('a CR without an LF is a line break in %j', (source, expected) => {
   expect(YAML.parse(source)).toEqual(expected);
   const parser = new YAML.Parser();
-  const tokens = [...source].flatMap((char) => [...parser.parse(char, true)]);
+  const tokens: YAML.CST.Token[] = [];
+  for (const char of source) tokens.push(...parser.parse(char, true));
   tokens.push(...parser.parse(''));
   expect([...new YAML.Composer().compose(tokens)].map((document) => document.toJS())).toEqual([expected]);
+});
+
+test.each([
+  ['a block scalar in a nested sequence (`eemeli/yaml#349`)', '-\n - |\n   a\n', {}],
+  ['a flow collection', 'a: ["b"]\n', { inFlow: true }],
+])('a multiline value set in the tokens of %s', (_name, source, context) => {
+  const [token] = [...new YAML.Parser().parse(source)];
+  YAML.CST.visit(token as YAML.CST.Document, ({ key, value }) => {
+    // The first item of a flow sequence is its key.
+    const scalar = [key, value].find((node) => YAML.CST.isScalar(node) && node.type.endsWith('-scalar'));
+    if (scalar) YAML.CST.setScalarValue(scalar, ' x\ny', context);
+  });
+  const document = YAML.parseDocument(YAML.CST.stringify(token!));
+  expect(document.errors).toEqual([]);
+  expect(JSON.stringify(document)).toContain(String.raw`" x\ny"`);
 });
 
 test('lines are counted within text that is an error', () => {

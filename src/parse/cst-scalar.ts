@@ -161,7 +161,13 @@ export function setScalarValue(
 ) {
   let { afterKey = false, implicitKey = false, inFlow = false, type } = context
   let indent = 'indent' in token ? token.indent : null
-  if (afterKey && typeof indent === 'number') indent += 2
+  // Lines in a flow collection, and those of a block scalar, which has the
+  // indent of its parent, need more indentation than the parent
+  if (
+    (afterKey || inFlow || token.type === 'block-scalar') &&
+    typeof indent === 'number'
+  )
+    indent += 2
   if (!type)
     switch (token.type) {
       case 'single-quoted-scalar':

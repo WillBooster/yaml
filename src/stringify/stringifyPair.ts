@@ -37,12 +37,17 @@ export function stringifyPair(
         ? key.type === Scalar.BLOCK_FOLDED || key.type === Scalar.BLOCK_LITERAL
         : typeof key === 'object'))
 
+  // A block collection that starts right after `? ` or `: ` must be aligned
+  const compactIndent = explicitKey && !ctx.inFlow ? indent + '  ' : null
+  const isKeyCollection =
+    isCollection(key) || (!isNode(key) && !!key && typeof key === 'object')
   ctx = {
     ...ctx,
     allNullValues: false,
     blockIndentSize: indentStep.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
-    indent: indent + indentStep
+    indent:
+      compactIndent && isKeyCollection ? compactIndent : indent + indentStep
   }
   let keyCommentDone = false
   let chompKeep = false
@@ -97,6 +102,8 @@ export function stringifyPair(
     if (value && typeof value === 'object') value = doc.createNode(value)
   }
   ctx.implicitKey = false
+  ctx.indent =
+    compactIndent && isCollection(value) ? compactIndent : indent + indentStep
   if (!explicitKey && !keyComment && isScalar(value))
     ctx.indentAtStart = str.length + 1
   chompKeep = false

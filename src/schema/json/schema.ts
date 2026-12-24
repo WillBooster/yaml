@@ -42,7 +42,11 @@ const jsonScalars: ScalarTag[] = [
     resolve: (str, _onError, { intAsBigInt }) =>
       intAsBigInt ? BigInt(str) : parseInt(str, 10),
     stringify: ({ value }) =>
-      intIdentify(value) ? value.toString() : JSON.stringify(value)
+      Object.is(value, -0)
+        ? '-0'
+        : intIdentify(value)
+          ? value.toString()
+          : JSON.stringify(value)
   },
   {
     identify: value => typeof value === 'number',

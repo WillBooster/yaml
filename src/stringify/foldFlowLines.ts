@@ -147,7 +147,7 @@ export function foldFlowLines(
             continue
           }
           // Bail out if lineWidth & minContentWidth are shorter than an escape string
-          if (escapedFolds[j]) return text
+          if (j < 0 || escapedFolds[j]) return text
           folds.push(j)
           escapedFolds[j] = true
           end = j + endStep
