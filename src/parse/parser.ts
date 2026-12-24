@@ -81,6 +81,9 @@ function splitAtEmptyLine(list: SourceToken[], indent: number) {
   return list.splice(first + 1)
 }
 
+const isRootComment = (st: SourceToken) =>
+  st.type === 'comment' && st.indent === 0
+
 function isFlowToken(
   token: Token | null | undefined
 ): token is FlowScalar | FlowCollection {
@@ -340,7 +343,12 @@ export class Parser {
 
   /** Call at end of input to push out any remaining constructions */
   *end(): Generator<Token, void> {
-    while (this.stack.length > 0) this.pop()
+    while (this.stack.length > 0) {
+      const top = this.peek(1)
+      if (top.type === 'block-map' || top.type === 'block-seq')
+        this.splitLastItem(top, 0, true)
+      this.pop()
+    }
     yield* this.takeTokens()
   }
 
@@ -397,6 +405,22 @@ export class Parser {
 
   private peek(n: number) {
     return this.stack[this.stack.length - n]
+  }
+
+  /** Separate what follows an empty last item from it */
+  private splitLastItem(
+    top: BlockMap | BlockSequence,
+    indent: number,
+    onlyComment = false
+  ) {
+    const it = top.items[top.items.length - 1]
+    if (it.value) return
+    const isSeqItem =
+      top.type === 'block-seq' && includesToken(it.start, 'seq-item-ind')
+    const list = isSeqItem ? it.start : it.sep
+    if (!list || (onlyComment && !list.some(isRootComment))) return
+    const start = splitAtEmptyLine(list, indent)
+    if (start) top.items.push({ start })
   }
 
   private pop(error?: Token): void {
@@ -797,30 +821,20 @@ export class Parser {
           if (start.length > 0) map.items.push({ start })
         }
       }
-    } else if (it.sep && !it.value) {
-      const start = splitAtEmptyLine(it.sep, this.indent)
-      if (start) map.items.push({ start })
-    }
+    } else this.splitLastItem(map, this.indent)
     this.pop()
     this.step()
   }
 
   private blockSequence(seq: BlockSequence) {
-    const it = seq.items[seq.items.length - 1]
-    if (
-      !it.value &&
-      this.indent <= seq.indent &&
-      includesToken(it.start, 'seq-item-ind')
-    ) {
+    if (this.indent <= seq.indent) {
       switch (this.type) {
         case 'space':
         case 'comment':
         case 'newline':
           break
-        default: {
-          const start = splitAtEmptyLine(it.start, this.indent)
-          if (start) seq.items.push({ start })
-        }
+        default:
+          this.splitLastItem(seq, this.indent)
       }
     }
     this.blockSequenceItem(seq)

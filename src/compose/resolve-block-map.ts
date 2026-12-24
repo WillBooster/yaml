@@ -40,6 +40,8 @@ export function resolveBlockMap(
       startOnNewline: true
     })
     const implicitKey = !keyProps.found
+    // An empty line before the first key would not be parsed as a part of it
+    if (!implicitKey && map.items.length === 0) keyProps.spaceBefore = false
     if (implicitKey) {
       if (key) {
         if (key.type === 'block-seq')

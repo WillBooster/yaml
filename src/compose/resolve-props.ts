@@ -30,6 +30,7 @@ export function resolveProps(
   let comment = ''
   let commentSep = ''
   let hasNewline = false
+  let atExplicitKey = false
   let reqSpace = false
   let tab: SourceToken | null = null
   let anchor: SourceToken | null = null
@@ -96,13 +97,11 @@ export function resolveProps(
       case 'newline':
         if (atNewline) {
           if (comment) comment += token.source
-          else if (
-            !found ||
-            (indicator !== 'seq-item-ind' && indicator !== 'explicit-key-ind')
-          )
+          else if (!(found && indicator === 'seq-item-ind') && !atExplicitKey)
             spaceBefore = true
         } else commentSep += token.source
         atNewline = true
+        atExplicitKey = false
         hasNewline = true
         if (anchor || tag) newlineAfterProp = token
         hasSpace = true
@@ -152,8 +151,8 @@ export function resolveProps(
             `Unexpected ${token.source} in ${flow ?? 'collection'}`
           )
         found = token
-        atNewline =
-          indicator === 'seq-item-ind' || indicator === 'explicit-key-ind'
+        atExplicitKey = indicator === 'explicit-key-ind'
+        atNewline = indicator === 'seq-item-ind' || atExplicitKey
         hasSpace = false
         break
       case 'comma':
