@@ -693,19 +693,29 @@ test.each([
   }
 });
 
-test.each(['? |\n  t\n', '? >\n  t\n', 'a:\n  ? |\n    t\n', 'a: |\n  t\n', '- |+\n  t\n\n', '|\n  t\n'])(
-  'a comment that a formatter indents changes neither %j nor its document',
-  (source) => {
-    for (const end of ['', '...\n']) {
-      const doc = YAML.parseDocument(source + end, { logLevel: 'silent' });
-      doc.comment = ' first\n last';
-      const text = doc.toString({ commentString: (comment) => comment.replaceAll(/^/gm, '    #') });
+test.each([
+  '? |\n  t\n',
+  '? >\n  t\n',
+  '? |-\n  t\n',
+  'a:\n  ? |\n    t\n',
+  'a: |\n  t\n',
+  'a: >-\n  t\n',
+  '- |+\n  t\n\n',
+  '|\n  t\n',
+])('a comment that a formatter indents changes neither %j nor its document', (source) => {
+  for (const end of ['', '...\n']) {
+    const doc = YAML.parseDocument(source + end, { logLevel: 'silent' });
+    doc.comment = ' first\n last';
+    for (const start of ['', '      \n', '\t\r\n    \n']) {
+      const text = doc.toString({
+        commentString: (comment) => start + comment.replaceAll(/^/gm, '    #').replace('\n', '\n      \n'),
+      });
       const newDoc = YAML.parseDocument(text, { logLevel: 'silent' });
       expect(newDoc.toJS()).toEqual(doc.toJS());
-      expect(newDoc.comment).toBe(doc.comment);
+      expect(newDoc.comment?.split(/\n+/)).toEqual([' first', ' last']);
     }
   }
-);
+});
 
 test.each(['? []\n', '? {}\n'])('a comment after %j stays in its document in block style', (source) => {
   const docs = YAML.parseAllDocuments(`${source}# first\n# last\n---\nx\n`, {

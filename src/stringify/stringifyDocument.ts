@@ -107,11 +107,10 @@ export function stringifyDocument(
 }
 
 function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
+  // Indentation would continue a block scalar, even in lines without a comment
+  footer = footer.replace(/(^|[\r\n])[ \t]+/g, '$1')
   // A block scalar that keeps its line breaks would also keep the empty lines
-  if (chompKeep)
-    footer = footer.replace(/^(?:[ \t]*(?:\r\n?|\n))*(?:[ \t]+$)?/, '')
-  // An indented line would continue a block scalar
-  footer = footer.replace(/(^|[\r\n])[ \t]+(?=#)/g, '$1')
+  if (chompKeep) footer = footer.replace(/^[\r\n]+/, '')
   if (footer || !chompKeep) lines.push(indentComment(footer, ''))
 }
 
