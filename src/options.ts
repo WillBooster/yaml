@@ -248,6 +248,9 @@ export type ToStringOptions = {
    * By default, empty comment lines are left empty,
    * lines consisting of a single space are replaced by `#`,
    * and all other lines are prefixed with a `#`.
+   *
+   * Like a tag's `stringify`, it must not change the document or its schema:
+   * the output may ignore such changes until the next call of `toString()`.
    */
   commentString?: (comment: string) => string
 

@@ -203,27 +203,17 @@ function blockString(
   }
 
   const startWithSpace = /^\n* /.test(value)
-  // The indicator is a single digit
-  if (startWithSpace && ctx.indent && (ctx.blockIndentSize ?? 2) > 9)
-    return quotedString(value, ctx)
-  let headerComment = ''
-  if (comment) {
-    headerComment = ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
-    if (onComment) onComment()
-  }
-  // Set in documents only, whose comment the formatter may have added just now
-  const forceIndent =
-    ctx.forceBlockIndent ||
-    (ctx.forceBlockIndent === false && !!ctx.doc.comment)
   const indent =
     ctx.indent ||
-    (forceIndent || containsDocumentMarker(value)
+    (ctx.forceBlockIndent || containsDocumentMarker(value)
       ? '  '
       : startWithSpace
         ? ' '
         : '')
   // At the root, the indicator is relative to a parent indent of 0
   const indentSize = ctx.indent ? (ctx.blockIndentSize ?? 2) : indent.length
+  // The indicator is a single digit
+  if (startWithSpace && indentSize > 9) return quotedString(value, ctx)
   const literal =
     blockQuote === 'literal'
       ? true
@@ -235,9 +225,14 @@ function blockString(
   // Without an indicator, a comment after a document of only line breaks would
   // be its content
   const needsIndicator =
-    startWithSpace || (forceIndent && !ctx.indent && /^\n*$/.test(value))
+    startWithSpace ||
+    (ctx.forceBlockIndent && !ctx.indent && /^\n*$/.test(value))
   if (!value) {
-    const header = (needsIndicator ? indentSize : '') + headerComment
+    let header = needsIndicator ? String(indentSize) : ''
+    if (comment) {
+      header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+      if (onComment) onComment()
+    }
     return `${literal ? '|' : '>'}${header}\n`
   }
 
@@ -282,7 +277,11 @@ function blockString(
   }
 
   // Leading | or > is added later
-  const header = (needsIndicator ? indentSize : '') + chomp + headerComment
+  let header = (needsIndicator ? indentSize : '') + chomp
+  if (comment) {
+    header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+    if (onComment) onComment()
+  }
 
   if (!literal) {
     // A line break is folded unless a line on either side of it is more-indented
@@ -364,10 +363,7 @@ function plainString(
   // Verify that output will be parsed as a string, as e.g. plain numbers and
   // booleans get parsed with those types in v1.2 (e.g. '42', 'true' & '0.9e-3'),
   // and others in v1.1.
-  if (
-    actualString &&
-    (mayMatchBuiltinTag(str) || !ctx.hasOnlyBuiltinTests?.())
-  ) {
+  if (actualString && (!ctx.onlyBuiltinTests || mayMatchBuiltinTag(str))) {
     const test = (tag: CollectionTag | ScalarTag) =>
       tag.default && tag.tag !== 'tag:yaml.org,2002:str' && tag.test?.test(str)
     const { compat, tags } = ctx.doc.schema

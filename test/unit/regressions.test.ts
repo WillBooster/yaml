@@ -862,79 +862,6 @@ test.each(['a: x', '- x', '[ x ]', '? x', '"x"'])(
   }
 );
 
-test.each(['? - a\n', '? |+\n  a\n\n'])(
-  'a comment that a formatter adds to the document stays out of the key %j',
-  (body) => {
-    const doc = YAML.parseDocument(`# heading\n\n${body}...\n`);
-    const text = doc.toString({
-      commentString: (comment) => {
-        if (comment === ' heading') doc.comment = ' first\n last';
-        return comment.replaceAll(/^/gm, '#');
-      },
-    });
-    expect(YAML.parseDocument(text).comment).toBe(' first\n last');
-  }
-);
-
-test('a string stays a string if a custom tag changes the tests of the schema', () => {
-  const tag: YAML.ScalarTag = {
-    tag: '!configure',
-    resolve: (value) => value,
-    stringify: (_, { doc: { schema } }) => {
-      const index = schema.tags.findIndex((schemaTag) => schemaTag.tag === 'tag:yaml.org,2002:bool');
-      schema.tags[index] = { ...(schema.tags[index] as YAML.ScalarTag), test: /^enabled$/, resolve: () => true };
-      return 'x';
-    },
-  };
-  const doc = YAML.parseDocument('- !configure x\n- enabled\n', { customTags: [tag] });
-  expect(YAML.parseDocument(doc.toString(), { schema: doc.schema }).toJS()).toEqual(['x', 'enabled']);
-});
-
-test('a string stays a string if a raw value changes the tests of the schema', () => {
-  const doc = new YAML.Document({});
-  const toJSON = (): string => {
-    const { tags } = doc.schema;
-    const index = tags.findIndex((tag) => tag.tag === 'tag:yaml.org,2002:bool');
-    tags[index] = { ...(tags[index] as YAML.ScalarTag), test: /^enabled$/, resolve: () => true };
-    return 'x';
-  };
-  doc.add(new YAML.Pair('a', 'enabled'));
-  doc.add(new YAML.Pair('b', { toJSON }));
-  doc.add(new YAML.Pair('c', 'enabled'));
-  const newDoc = YAML.parseDocument(doc.toString(), { schema: doc.schema });
-  expect((newDoc.toJS() as { c: unknown }).c).toBe('enabled');
-});
-
-test('a string stays a string if a formatter changes the tests of the schema', () => {
-  const doc = new YAML.Document('enabled');
-  doc.commentBefore = ' x';
-  const { tags } = doc.schema;
-  const index = tags.findIndex((tag) => tag.tag === 'tag:yaml.org,2002:bool');
-  const text = doc.toString({
-    commentString: (comment) => {
-      tags[index] = { ...(tags[index] as YAML.ScalarTag), test: /^enabled$/, resolve: () => true };
-      return `#${comment}`;
-    },
-  });
-  expect(YAML.parseDocument(text, { schema: doc.schema }).toJS()).toBe('enabled');
-});
-
-test.each(['|+ # heading\n\n', '| # heading\n  a\n', '> # heading\n  a\n', '>- # heading\n'])(
-  'a comment that a formatter adds to the document stays out of the scalar %j',
-  (body) => {
-    const doc = YAML.parseDocument(`${body}...\n`);
-    const text = doc.toString({
-      commentString: (comment) => {
-        if (comment === ' heading') doc.comment = ' first\n last';
-        return comment.replaceAll(/^/gm, '#');
-      },
-    });
-    const newDoc = YAML.parseDocument(text);
-    expect(newDoc.comment).toBe(' first\n last');
-    expect(newDoc.toJS()).toBe(doc.toJS());
-  }
-);
-
 test.each([1, 2, 3, 4, 9, 12])(
   'a raw object that becomes a string is a readable key with an indent of %d',
   (indent) => {
@@ -993,6 +920,19 @@ test('a document comment stays out of a root block scalar that a tag writes', ()
     }
   }
 });
+
+test.each(['a: 1\n', '? - a\n', '| # x\n  a\n'])(
+  'a comment added while %j is written is written the next time',
+  (body) => {
+    const doc = YAML.parseDocument(`# heading\n\n${body}...\n`);
+    const commentString = (comment: string): string => {
+      doc.comment = ' first\n last';
+      return comment.replaceAll(/^/gm, '#');
+    };
+    expect(doc.toString({ commentString })).toBe(`# heading\n\n${body.replace('  a', 'a')}...\n`);
+    expect(YAML.parseDocument(doc.toString()).comment).toBe(' first\n last');
+  }
+);
 
 test('a formatter may remove the comment that it formats', () => {
   const doc = YAML.parseDocument('a: 1\n... # x\n');

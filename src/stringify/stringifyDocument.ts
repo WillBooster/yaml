@@ -35,9 +35,9 @@ export function stringifyDocument(
 
   const ctx: StringifyContext = createStringifyContext(doc, options)
   const { commentString } = ctx.options
-  // Formatting may add a comment to the document later
-  const textEnd: StringifyContext['textEnd'] = { key: undefined }
-  ctx.textEnd = textEnd
+  // Custom code may change the document while it is written
+  const { comment } = doc
+  if (comment) ctx.textEnd = { key: undefined }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -56,7 +56,7 @@ export function stringifyDocument(
         lines.push(indentComment(cs, ''))
       }
       // top-level block scalars need to be indented if followed by a comment
-      ctx.forceBlockIndent = !!doc.comment
+      ctx.forceBlockIndent = !!comment
       contentComment = doc.contents.comment
     }
     body = stringify(
@@ -89,8 +89,6 @@ export function stringifyDocument(
     lines.push(stringify(doc.contents, ctx))
   }
   const hasMarker = !!doc.directives?.docEnd
-  // Formatting may change the document
-  const { comment } = doc
   const footer = hasMarker && comment ? commentString(comment) : ''
   if (hasMarker && !/[\r\n]/.test(footer)) {
     lines.push(footer ? `... ${footer}` : '...')
@@ -98,7 +96,7 @@ export function stringifyDocument(
   }
   if (!comment) return lines.join('\n') + '\n'
 
-  const end = getTextEnd(doc, body, textEnd.key)
+  const end = getTextEnd(doc, body, ctx.textEnd?.key)
   if (end === 'open') {
     const text = footer || commentString(comment)
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))

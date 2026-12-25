@@ -11,7 +11,7 @@ import {
 import type { Node } from '../nodes/Node.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
-import { createBuiltinTestsCheck, isUnresolvedBy } from '../schema/tags.ts'
+import { hasOnlyBuiltinTests, isUnresolvedBy } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
@@ -27,7 +27,7 @@ export type StringifyContext = {
   implicitKey?: boolean
   /**
    * The key without a value indicator that ends the text written so far, with
-   * its `?`, tracked while writing a document
+   * its `?`, tracked if the document has a comment
    */
   textEnd?: { key: string | undefined }
   indent: string
@@ -39,7 +39,7 @@ export type StringifyContext = {
   emptyNode?: Node
   flowCollectionPadding: string
   /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
-  hasOnlyBuiltinTests?: () => boolean
+  onlyBuiltinTests?: boolean
   options: Readonly<
     Required<Omit<ToStringOptions, 'collectionStyle' | 'indent'>>
   >
@@ -75,8 +75,6 @@ export function createStringifyContext(
     options
   )
 
-  const checkTags = createBuiltinTestsCheck()
-  const checkCompat = createBuiltinTestsCheck()
   let inFlow: boolean | null
   switch (opt.collectionStyle) {
     case 'block':
@@ -96,10 +94,9 @@ export function createStringifyContext(
     indent: '',
     indentStep: typeof opt.indent === 'number' ? ' '.repeat(opt.indent) : '  ',
     inFlow,
-    hasOnlyBuiltinTests: () => {
-      const { compat, tags } = doc.schema
-      return checkTags(tags) && (!compat || checkCompat(compat))
-    },
+    onlyBuiltinTests:
+      hasOnlyBuiltinTests(doc.schema.tags) &&
+      (!doc.schema.compat || hasOnlyBuiltinTests(doc.schema.compat)),
     options: opt
   }
 }

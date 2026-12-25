@@ -55,29 +55,9 @@ const builtinTests = new Set(
   [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
 )
 
-const getTest = (tag: CollectionTag | ScalarTag) => tag.default && tag.test
-
-/**
- * Custom code that takes part in writing a document may change the tags of its
- * schema at any time, so the result is reused only for unchanged ones.
- *
- * @returns A function that returns `true` if `mayMatchBuiltinTag()` covers the
- *   tests of all `tags`
- */
-export function createBuiltinTestsCheck() {
-  let tests: Array<ReturnType<typeof getTest>> = []
-  let result = true
-  return (tags: Array<CollectionTag | ScalarTag>) => {
-    let isUnchanged = tags.length === tests.length
-    for (let i = 0; isUnchanged && i < tests.length; ++i)
-      isUnchanged = getTest(tags[i]) === tests[i]
-    if (!isUnchanged) {
-      tests = tags.map(getTest)
-      result = tests.every(test => !test || builtinTests.has(test))
-    }
-    return result
-  }
-}
+/** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
+export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
+  tags.every(tag => !tag.default || !tag.test || builtinTests.has(tag.test))
 
 /**
  * A single check to avoid testing most strings with each of the tags.
