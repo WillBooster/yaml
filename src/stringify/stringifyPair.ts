@@ -188,7 +188,10 @@ export function stringifyPair(
 }
 
 function getLoneKeyKind(str: string, isCollection: boolean): LoneKeyKind {
-  const content = str.replace(/^(?:(?:[&!]\S*|#.*)(?:\s+|$))+/, '')
+  const content = str.replace(
+    /^(?:(?:[&!][^ \t\r\n]*|#[^\r\n]*)(?:[ \t\r\n]+|$))+/,
+    ''
+  )
   if (isCollection) return /^[[{]/.test(content) ? 'closed' : 'open'
   if (!content) return 'open'
   return /^[|>]/.test(content) ? 'block scalar' : 'closed'

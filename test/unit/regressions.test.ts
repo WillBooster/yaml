@@ -649,19 +649,27 @@ test.each(['|+\n  x\n\n...\n', 'a: |+\n  x\n\n...\n', '- |+\n  x\n\n...\n'])(
   }
 );
 
-test.each(['? a:\n', 'x:\n  ? - a\n', '- ? a: 1\n', '?\n', '? &a\n', '? |+\n  t\n\n', '? - ? a: 1\n'])(
-  'a document comment stays out of the last key of %j',
-  (source) => {
-    for (const end of ['', '...\n']) {
-      const doc = YAML.parseDocument(source + end, { logLevel: 'silent' });
-      doc.comment = ' first\n second';
-      const newDoc = YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
-      expect(newDoc.toJS()).toEqual(doc.toJS());
-      expect(newDoc.comment).toBe(doc.comment);
-      expect(newDoc.toString()).toBe(doc.toString());
-    }
+test.each([
+  '? a:\n',
+  'x:\n  ? - a\n',
+  '- ? a: 1\n',
+  '?\n',
+  '? &a\u{A0}b\n  - c\n',
+  '? &a\u{2028}b\n',
+  '? &a\u{A0}b |+\n  t\n\n',
+  '? &a\n',
+  '? |+\n  t\n\n',
+  '? - ? a: 1\n',
+])('a document comment stays out of the last key of %j', (source) => {
+  for (const end of ['', '...\n']) {
+    const doc = YAML.parseDocument(source + end, { logLevel: 'silent' });
+    doc.comment = ' first\n second';
+    const newDoc = YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
+    expect(newDoc.toJS()).toEqual(doc.toJS());
+    expect(newDoc.comment).toBe(doc.comment);
+    expect(newDoc.toString()).toBe(doc.toString());
   }
-);
+});
 
 test.each(['? a:\n', '? -\n', 'x:\n  ? - a\n', '- ? a: 1\n'])(
   'a comment that a formatter expands stays out of the last key of %j',
