@@ -213,7 +213,7 @@ export class Lexer {
       if (typeof source !== 'string') throw TypeError('source is not a string')
     }
     if (this.restOfLine) {
-      this.restOfLine.push(source)
+      if (source) this.restOfLine.push(source)
       if (incomplete && !/[\n\r]/.test(source)) return
       source = this.restOfLine.join('')
       this.restOfLine = null
