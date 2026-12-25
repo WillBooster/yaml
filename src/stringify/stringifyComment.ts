@@ -16,12 +16,13 @@ const isSingleLine = (str: string) => !str.includes('\n') && !str.includes('\r')
 
 // With the `m` flag, which makes a RegExp faster here, `^` and `$` match at each
 // of these characters, but only the first one breaks lines in YAML
-const hasOnlyLineFeeds = (str: string) => !/[\r\u2028\u2029]/.test(str)
+const hasOnlyLineFeeds = (str: string) =>
+  !str.includes('\r') && !str.includes('\u2028') && !str.includes('\u2029')
 
 export function indentComment(comment: string, indent: string) {
-  if (/^\n+$/.test(comment)) return comment.substring(1)
+  if (comment[0] === '\n' && /^\n+$/.test(comment)) return comment.substring(1)
   if (!indent) return comment
-  if (isSingleLine(comment) && comment[0] === '#') return indent + comment
+  if (comment[0] === '#' && isSingleLine(comment)) return indent + comment
   return hasOnlyLineFeeds(comment)
     ? comment.replace(/^(?! *$)/gm, indent)
     : comment.replace(/(^|[\r\n])(?! *(?:[\r\n]|$))/g, `$1${indent}`)
