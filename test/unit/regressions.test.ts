@@ -1432,7 +1432,7 @@ test('a document comment adds no pair to custom text after built-in text', () =>
   }
   const doc = new YAML.Document();
   const map = new CustomMap(doc.schema);
-  map.items = [doc.createPair(['a'], undefined)];
+  map.items = [new YAML.Pair(doc.createNode(['a']))];
   doc.contents = map;
   const value: unknown = YAML.parse(doc.toString(), { mapAsMap: true });
   doc.comment = ' first\n last';
