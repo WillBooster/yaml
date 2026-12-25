@@ -1180,11 +1180,16 @@ test.each(['a: |+\n  x\n  # y\n\n\n', '|+\n  x # y\n\n\n', '- |+ # c\n  # y\n\n\
 );
 
 test('a document comment does not shorten a block scalar that a tag writes', () => {
-  const doc = YAML.parseDocument('a: !a x\n', {
-    customTags: [{ tag: '!a', resolve: String, stringify: () => '|+\n  x\n\n\n' }],
-  });
-  doc.comment = ' first\n last';
-  expect(YAML.parseDocument(doc.toString(), { logLevel: 'silent' }).get('a')).toMatch(/^x\n\n\n/);
+  const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|+\n  x # y\n\n\n' }];
+  for (const source of ['!a x\n', 'a: !a x\n', '!a x\n...\n', 'a: !a x\n...\n', '? !a x\n: !a x\n']) {
+    const doc = YAML.parseDocument(source, { customTags });
+    const read = (): YAML.Document => YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
+    const value: unknown = read().toJS();
+    expect(JSON.stringify(value)).toContain(String.raw`x # y\n\n\n`);
+    doc.comment = ' first\n last';
+    expect(read().toJS()).toEqual(value);
+    expect(read().comment).toBe(doc.comment);
+  }
 });
 
 test('a custom tag with the resolver of a built-in one uses its own stringifier', () => {

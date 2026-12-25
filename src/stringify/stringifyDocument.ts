@@ -117,7 +117,9 @@ export function stringifyDocument(
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
       let last = lines[lines.length - 1]
-      if (!chompKeep) last = trimEndOfComment(last)
+      // Custom code doesn't tell whether it has written a block scalar
+      const isCustom = !!endSource && last.endsWith(endSource.trimStart())
+      if (!chompKeep && !isCustom) last = trimEndOfComment(last)
       lines[lines.length - 1] = last
       // The comment of an empty node may end with an empty line
       if (
