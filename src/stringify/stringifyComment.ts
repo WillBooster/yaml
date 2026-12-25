@@ -7,16 +7,24 @@
  */
 export const stringifyComment = (str: string) => {
   if (isSingleLine(str)) return str === ' ' ? '#' : str && `#${str}`
-  return str.replace(/(^|[\r\n])(?=[^\r\n])(?: (?=[\r\n]|$))?/g, '$1#')
+  return hasOnlyLineFeeds(str)
+    ? str.replace(/^(?!$)(?: $)?/gm, '#')
+    : str.replace(/(^|[\r\n])(?=[^\r\n])(?: (?=[\r\n]|$))?/g, '$1#')
 }
 
 const isSingleLine = (str: string) => !str.includes('\n') && !str.includes('\r')
+
+// With the `m` flag, which makes a RegExp faster here, `^` and `$` match at each
+// of these characters, but only the first one breaks lines in YAML
+const hasOnlyLineFeeds = (str: string) => !/[\r\u2028\u2029]/.test(str)
 
 export function indentComment(comment: string, indent: string) {
   if (/^\n+$/.test(comment)) return comment.substring(1)
   if (!indent) return comment
   if (isSingleLine(comment) && comment[0] === '#') return indent + comment
-  return comment.replace(/(^|[\r\n])(?! *(?:[\r\n]|$))/g, `$1${indent}`)
+  return hasOnlyLineFeeds(comment)
+    ? comment.replace(/^(?! *$)/gm, indent)
+    : comment.replace(/(^|[\r\n])(?! *(?:[\r\n]|$))/g, `$1${indent}`)
 }
 
 export const lineComment = (str: string, indent: string, comment: string) =>
