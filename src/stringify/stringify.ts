@@ -31,6 +31,7 @@ export type StringifyContext = {
   doc: Document
   forceBlockIndent?: boolean
   implicitKey?: boolean
+  isFooterOnMarker?: boolean | undefined
   /** How the text written so far ends, tracked if the document has a comment */
   textEnd?: { kind: TextEndKind }
   indent: string

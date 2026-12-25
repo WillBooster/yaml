@@ -62,8 +62,8 @@ export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
 /**
  * A single check to avoid testing most strings with each of the tags.
  *
- * @returns `false` if `str` does not match the test of any tag in the core and
- *   YAML 1.1 schemas
+ * @returns `false` only if `str` matches no test of a tag in the core and
+ *   YAML 1.1 schemas; `true` does not mean that it matches one
  */
 export const mayMatchBuiltinTag = (str: string) =>
   /^(?:$|[-+.0-9~<]|[fFnNoOtTyY][a-zA-Z]{0,4}$)/.test(str)
