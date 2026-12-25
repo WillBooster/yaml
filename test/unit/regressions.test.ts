@@ -1190,6 +1190,25 @@ test.each(['', ' ', '\t'])(
   }
 );
 
+test.each(['? - a\n', '? a: 1\n', 'b:\n  ? - a\n', '? |+\n  a\n\n', '&a\n', 'a: &a\n'])(
+  'a document comment adds no marker to %j without directives',
+  (source) => {
+    const doc = YAML.parseDocument(source);
+    doc.comment = ' first\n last';
+    const text = doc.toString({ directives: false });
+    expect(text).toMatch(/\n# first\n# last\n$/);
+    expect(text).not.toContain('...');
+    expect(YAML.parse(text, { logLevel: 'silent' })).toEqual(doc.toJS());
+  }
+);
+
+test('a document comment stays out of an unindented root scalar without directives', () => {
+  const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|-\na' }];
+  const doc = YAML.parseDocument('!a x\n', { customTags });
+  doc.comment = ' first\n last';
+  expect(YAML.parse(doc.toString({ directives: false }), { customTags })).toBe('a');
+});
+
 test('a document comment does not shorten a block scalar that a tag writes', () => {
   const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|+\n  x # y\n\n\n' }];
   for (const source of ['!a x\n', 'a: !a x\n', '!a x\n...\n', 'a: !a x\n...\n', '? !a |\n  x\n: !a x\n']) {

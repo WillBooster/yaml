@@ -14,10 +14,11 @@ import { indentComment, lineComment } from './stringifyComment.ts'
 
 /**
  * A comment after the text may be read as a part of its last node: always if
- * the text ends `open`, and only without an empty line between them if it ends
- * with a `block scalar` as a key.
+ * the text ends `open` or, as a part of the value, with an `open scalar`, and
+ * only without an empty line between them if it ends with a `block scalar` as a
+ * key.
  */
-type TextEnd = 'closed' | 'block scalar' | 'open' | 'empty'
+type TextEnd = 'closed' | 'block scalar' | 'open' | 'open scalar' | 'empty'
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -109,7 +110,8 @@ export function stringifyDocument(
     ((ctx.emptyNode && !isPair(contents)) || (isRoot && end === 'empty'))
   )
     end = 'open'
-  if (end === 'open') {
+  const isOpen = end === 'open' && (hasMarker || options.directives !== false)
+  if (isOpen || end === 'open scalar') {
     const text = footer || commentString(comment)
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
     else lines.push(text ? `... ${text}` : '...')
@@ -125,6 +127,7 @@ export function stringifyDocument(
       // The comment of an empty node may end with an empty line
       if (
         !chompKeep &&
+        end !== 'open' &&
         last &&
         (!last.endsWith('\n') || end === 'block scalar')
       )
@@ -159,7 +162,7 @@ function getTextEnd(token: Token | undefined, isRoot: boolean): TextEnd {
       return isRoot &&
         !/[1-9]/.test(getBlockScalarHeader(token)) &&
         !/^[ \r\n]* [^ \r\n]/.test(token.source)
-        ? 'open'
+        ? 'open scalar'
         : 'closed'
     default:
       return 'closed'
