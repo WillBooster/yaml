@@ -110,6 +110,8 @@ function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
   // A block scalar that keeps its line breaks would also keep the empty lines
   if (chompKeep)
     footer = footer.replace(/^(?:[ \t]*(?:\r\n?|\n))*(?:[ \t]+$)?/, '')
+  // An indented line would continue a block scalar
+  footer = footer.replace(/(^|[\r\n])[ \t]+(?=#)/g, '$1')
   if (footer || !chompKeep) lines.push(indentComment(footer, ''))
 }
 
