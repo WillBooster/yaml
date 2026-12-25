@@ -637,6 +637,9 @@ test.each(['|+\n  x\n\n...\n', 'a: |+\n  x\n\n...\n', '- |+\n  x\n\n...\n'])(
       doc.comment = comment;
       expect(YAML.parse(doc.toString())).toEqual(doc.toJS());
     }
+    for (const blank of ['  ', '\r\n  ', '\n\t']) {
+      expect(YAML.parse(doc.toString({ commentString: () => blank }))).toEqual(doc.toJS());
+    }
     for (const start of ['\n', '\r\n', ' \n', '  \r\n\t\n']) {
       const text = doc.toString({
         commentString: (comment) => start + comment.replaceAll(/^/gm, '#'),
@@ -670,6 +673,28 @@ test.each(['? a:\n', '? -\n', 'x:\n  ? - a\n', '- ? a: 1\n'])(
     expect(newDoc.comment).toBe(' first\n extra');
   }
 );
+
+test.each(['? |\n  t\n', '? >-\n  t\n', 'a:\n  ? |-\n    t\n', '? b\n'])(
+  'the comments after %j stay in their document',
+  (source) => {
+    for (const end of ['', '...\n']) {
+      const text = `${source}\n# first\n# last\n${end}---\nx\n`;
+      const docs = YAML.parseAllDocuments(text, { logLevel: 'silent' });
+      const newDocs = YAML.parseAllDocuments(docs.join(''), { logLevel: 'silent' });
+      expect(newDocs[0]?.comment).toBe(' first\n last');
+      expect(newDocs.join('')).toBe(docs.join(''));
+    }
+  }
+);
+
+test.each(['? []\n', '? {}\n'])('a comment after %j stays in its document in block style', (source) => {
+  const docs = YAML.parseAllDocuments(`${source}# first\n# last\n---\nx\n`, {
+    logLevel: 'silent',
+  });
+  const text = docs.map((doc) => doc.toString({ collectionStyle: 'block' })).join('');
+  const newDocs = YAML.parseAllDocuments(text, { logLevel: 'silent' });
+  expect(newDocs.map((doc) => doc.comment)).toEqual(docs.map((doc) => doc.comment));
+});
 
 test.each([
   ['? - "a"\n', { schema: 'failsafe' }, {}],

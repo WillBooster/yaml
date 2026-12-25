@@ -1,12 +1,6 @@
 import type { Document } from '../doc/Document.ts'
 import type { Collection } from '../nodes/Collection.ts'
-import {
-  isAlias,
-  isCollection,
-  isNode,
-  isPair,
-  isScalar
-} from '../nodes/identity.ts'
+import { isCollection, isNode, isPair, isScalar } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
@@ -83,7 +77,9 @@ export function stringifyDocument(
   } else {
     lines.push(stringify(doc.contents, ctx))
   }
-  const isKeyOpen = !!doc.comment && endsWithOpenKey(doc.contents, options)
+  const loneKey = doc.comment ? getLoneKeyKind(doc.contents, options) : 'none'
+  const isKeyOpen =
+    loneKey === 'open' || (loneKey === 'block scalar' && chompKeep)
   if (doc.directives?.docEnd || isKeyOpen) {
     const footer = doc.comment ? commentString(doc.comment) : ''
     if (!/[\r\n]/.test(footer)) {
@@ -92,6 +88,7 @@ export function stringifyDocument(
       lines.push('...', indentComment(footer, ''))
     } else {
       // After the marker, the lines would belong to the next document
+      if (loneKey === 'block scalar') lines.push('')
       pushFooter(lines, footer, chompKeep)
       lines.push('...')
     }
@@ -111,17 +108,22 @@ export function stringifyDocument(
 
 function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
   // A block scalar that keeps its line breaks would also keep the empty lines
-  if (chompKeep) footer = footer.replace(/^(?:[ \t]*(?:\r\n?|\n))+/, '')
+  if (chompKeep)
+    footer = footer.replace(/^(?:[ \t]*(?:\r\n?|\n))*(?:[ \t]+$)?/, '')
   if (footer || !chompKeep) lines.push(indentComment(footer, ''))
 }
 
-/** @returns `true` if a comment after `node` could be read as a part of its last key, which has no value */
-function endsWithOpenKey(
+/**
+ * If the last pair of `node` has only a key, a comment after an `open` one is read as a part of it, and so is one after a
+ * `block scalar` without an empty line between them.
+ */
+function getLoneKeyKind(
   node: unknown,
   { collectionStyle = 'any' }: ToStringOptions
-): boolean {
-  const isBlock = (node: Collection) =>
-    collectionStyle === 'any' ? !node.flow : collectionStyle === 'block'
+): 'none' | 'block scalar' | 'open' {
+  const isBlock = ({ flow, items }: Collection) =>
+    items.length > 0 &&
+    (collectionStyle === 'any' ? !flow : collectionStyle === 'block')
   while (isCollection(node) && isBlock(node)) {
     const item: unknown = node.items[node.items.length - 1]
     if (!isPair(item)) node = item
@@ -129,22 +131,25 @@ function endsWithOpenKey(
       node = item.value
     else {
       const { key } = item
-      if (isAlias(key)) return false
-      if (isCollection(key)) return isBlock(key)
-      return isScalar(key)
-        ? isOpenScalar(key)
-        : key == null || typeof key === 'object'
+      if (isCollection(key)) return isBlock(key) ? 'open' : 'none'
+      if (isScalar(key)) return getScalarKind(key)
+      return key == null || (!isNode(key) && typeof key === 'object')
+        ? 'open'
+        : 'none'
     }
   }
-  return false
+  return 'none'
 }
 
 const isNullInSet = (value: unknown, { tag }: Collection) =>
   tag === 'tag:yaml.org,2002:set' && isScalar(value) && value.value == null
 
-const isOpenScalar = ({ source, type, value }: Scalar) =>
-  type === 'BLOCK_FOLDED' ||
-  type === 'BLOCK_LITERAL' ||
-  (value == null && !source) ||
-  (value === '' && type === 'PLAIN') ||
-  (typeof value === 'string' && value.includes('\n'))
+function getScalarKind({ source, type, value }: Scalar) {
+  if ((value == null && !source) || (value === '' && type === 'PLAIN'))
+    return 'open'
+  return type === 'BLOCK_FOLDED' ||
+    type === 'BLOCK_LITERAL' ||
+    (typeof value === 'string' && value.includes('\n'))
+    ? 'block scalar'
+    : 'none'
+}
