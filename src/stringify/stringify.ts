@@ -30,6 +30,8 @@ export type StringifyContext = {
   indentAtStart?: number
   inFlow: boolean | null
   inStringifyKey?: boolean
+  /** Whether the last node was written without contents after its properties */
+  isEmptyNode?: boolean
   flowCollectionPadding: string
   /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
   onlyBuiltinTests?: boolean
@@ -195,6 +197,7 @@ export function stringify(
       : isScalar(node)
         ? stringifyString(node, ctx, onComment, onChompKeep)
         : node.toString(ctx, onComment, onChompKeep)
+  ctx.isEmptyNode = str === ''
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['
     ? `${props} ${str}`
