@@ -435,7 +435,9 @@ export class Parser {
     const it = top.items[top.items.length - 1]
     if (it.value) return
     const isSeqItem =
-      top.type === 'block-seq' && includesToken(it.start, 'seq-item-ind')
+      top.type === 'block-seq' &&
+      !this.isMoved(it.start) &&
+      includesToken(it.start, 'seq-item-ind')
     const list = isSeqItem ? it.start : it.sep
     if (!list) return
     let start = splitAtComment(list, top.indent)
@@ -444,20 +446,21 @@ export class Parser {
     if (start) top.items.push({ start })
   }
 
-  /** Of the array that `pop()` last moved, which it may move again for each parent */
-  private movedStart?: { list: SourceToken[]; length: number; indent: number }
+  /** The space and comments that `pop()` last moved to a parent, maybe the first of many */
+  private moved?: { list: SourceToken[]; length: number; indent: number }
+
+  private isMoved(list: SourceToken[]) {
+    return this.moved?.list === list && this.moved.length === list.length
+  }
 
   /** @returns the largest indent of the comments, or `NaN` if `list` has more than space and comments */
   private getCommentIndent(list: SourceToken[]) {
-    const moved = this.movedStart
-    if (moved?.list === list && moved.length === list.length)
-      return moved.indent
+    if (this.moved && this.isMoved(list)) return this.moved.indent
+    if (findNonEmptyIndex(list) !== -1) return NaN
     let indent = -1
-    if (findNonEmptyIndex(list) !== -1) indent = NaN
-    else
-      for (const st of list)
-        if (st.type === 'comment') indent = Math.max(indent, st.indent)
-    this.movedStart = { list, length: list.length, indent }
+    for (const st of list)
+      if (st.type === 'comment') indent = Math.max(indent, st.indent)
+    this.moved = { list, length: list.length, indent }
     return indent
   }
 
