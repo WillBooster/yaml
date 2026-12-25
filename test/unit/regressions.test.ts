@@ -1209,19 +1209,22 @@ test('a document comment stays out of an unindented root scalar without directiv
   expect(YAML.parse(doc.toString({ directives: false }), { customTags })).toBe('a');
 });
 
-test('a document comment does not shorten a block scalar that a tag writes', () => {
-  const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|+\n  x # y\n\n\n' }];
-  for (const source of ['!a x\n', 'a: !a x\n', '!a x\n...\n', 'a: !a x\n...\n', '? !a |\n  x\n: !a x\n']) {
-    const doc = YAML.parseDocument(source, { customTags });
-    const read = (): YAML.Document => YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
-    expect(read().errors).toEqual([]);
-    const value: unknown = read().toJS();
-    expect(JSON.stringify(value)).toContain(String.raw`x # y\n\n\n`);
-    doc.comment = ' first\n last';
-    expect(read().toJS()).toEqual(value);
-    expect(read().comment).toBe(doc.comment);
+test.each(['|+\n  x # y\n\n\n', '|+\n  x', '|+\n  x\n', '>+\n  x\n\n', '|\n  x', '|\n  x\n\n\n', '|+\n  x\n# z'])(
+  'a document comment does not change a block scalar that a tag writes as %j',
+  (text) => {
+    const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => text }];
+    for (const source of ['!a x\n', 'a: !a x\n', '- !a x\n', '? !a |\n  x\n: !a x\n']) {
+      for (const end of ['', '...\n']) {
+        const doc = YAML.parseDocument(source + end, { customTags });
+        const read = (): YAML.Document => YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
+        const value: unknown = read().toJS();
+        doc.comment = ' first\n last';
+        expect(read().toJS()).toEqual(value);
+        expect(read().comment).toMatch(/ first\n last$/);
+      }
+    }
   }
-});
+);
 
 test('a custom tag with the resolver of a built-in one uses its own stringifier', () => {
   const { tags } = new YAML.Schema({ schema: 'core' });

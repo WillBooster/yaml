@@ -13,12 +13,17 @@ import {
 import { indentComment, lineComment } from './stringifyComment.ts'
 
 /**
- * A comment after the text may be read as a part of its last node: always if
- * the text ends `open` or, as a part of the value, with an `open scalar`, and
- * only without an empty line between them if it ends with a `block scalar` as a
- * key.
+ * How a comment after the text is read:
+ * - `closed`: as the comment of the document
+ * - `open`: as a part of the last node
+ * - `open scalar`: as a part of the last value
+ * - `kept scalar`: as in `closed`, but an empty line before it as a part of the
+ *   last value
+ * - `block scalar`: as in `open` without an empty line before it
+ * - `empty`: the text has no node
  */
-type TextEnd = 'closed' | 'block scalar' | 'open' | 'open scalar' | 'empty'
+type TextEnd =
+  'closed' | 'open' | 'open scalar' | 'kept scalar' | 'block scalar' | 'empty'
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -116,13 +121,13 @@ export function stringifyDocument(
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
     else lines.push(text ? `... ${text}` : '...')
   } else {
+    let last = lines[lines.length - 1]
+    // Custom code may not tell that its text ends with such a scalar
+    if (end === 'kept scalar' && endSource)
+      chompKeep ||= last.endsWith(endSource.trimStart())
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
-      let last = lines[lines.length - 1]
-      // Custom code doesn't tell whether it has written a block scalar
-      const customText = endSource?.trimStart()
-      const isCustom = !!customText && last.endsWith(customText)
-      if (!chompKeep && !isCustom) last = trimEndOfComment(last)
+      if (!chompKeep) last = trimEndOfComment(last)
       lines[lines.length - 1] = last
       // The comment of an empty node may end with an empty line
       if (
@@ -163,7 +168,9 @@ function getTextEnd(token: Token | undefined, isRoot: boolean): TextEnd {
         !/[1-9]/.test(getBlockScalarHeader(token)) &&
         !/^[ \r\n]* [^ \r\n]/.test(token.source)
         ? 'open scalar'
-        : 'closed'
+        : getBlockScalarHeader(token).includes('+')
+          ? 'kept scalar'
+          : 'closed'
     default:
       return 'closed'
   }
