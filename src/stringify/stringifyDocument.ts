@@ -87,13 +87,13 @@ export function stringifyDocument(
   // top-level block scalars need to be indented if followed by a comment
   ctx.forceBlockIndent = !!comment
   // Comments are not always formatted in the order in which they are written
-  const formatted = new Set<string>()
+  const formatted: string[] = []
   if (comment && commentString !== stringifyComment)
     ctx.options = {
       ...ctx.options,
       commentString: str => {
         const cs = commentString(str)
-        formatted.add(cs)
+        formatted.push(cs)
         return cs
       }
     }
@@ -157,7 +157,9 @@ export function stringifyDocument(
     // Neither does a node with a comment, which a formatter may write into it
     else if (
       end === 'closed' &&
-      (/\s$/.test(last) || [...formatted].some(cs => endsWithComment(last, cs)))
+      (formatted.length > 0 || /\s$/.test(last)) &&
+      hasKeptScalar(last) &&
+      (/\s$/.test(last) || formatted.some(cs => endsWithComment(last, cs)))
     )
       chompKeep ||= endsInKeptScalar(last)
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
@@ -229,9 +231,11 @@ function endsWithComment(text: string, comment: string): boolean {
   return !!lastLine && text.endsWith(lastLine)
 }
 
+/** A quick check that never misses a scalar, but may take other text for one. */
+const hasKeptScalar = (text: string) =>
+  /(?:^|\s)[|>][1-9]?\+[1-9]?(?:\s|$)/.test(text)
+
 function endsInKeptScalar(text: string): boolean {
-  // Without the header of such a scalar, there is no need for the lexer
-  if (!/(?:^|\s)[|>][1-9]?\+[1-9]?(?:\s|$)/.test(text)) return false
   const lexemes = [...new Lexer().lex(text + '\n')]
   if (lexemes[lexemes.length - 2] !== SCALAR) return false
   // No lexeme between the header and the contents starts like a header
