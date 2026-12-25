@@ -36,17 +36,19 @@ import {
 type TextEnd =
   'closed' | 'open' | 'open scalar' | 'kept scalar' | 'block scalar' | 'empty'
 
+// In these, `\s` would also match characters that are not white space in YAML
+
 /** Matches the first line of an item of a block collection. */
 const ITEM =
-  /^(?:[-?:](?:\s|$)|(?:[!&]\S*\s+)*(?:"(?:[^"\\]|\\.)*"\s*|'(?:[^']|'')*'\s*|[^"'|>].*?):(?:\s|$))/
+  /^(?:[-?:](?:[ \t\r\n]|$)|(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\.)*"[ \t\r\n]*|'(?:[^']|'')*'[ \t\r\n]*|[^"'|>].*?):(?:[ \t\r\n]|$))/
 
 /** Matches a line with a flow collection that ends in it. */
 const FLOW_LINE =
-  /^( *(?:[-?:] +)*(?:(?:[!&]\S*\s+)*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'|>[{:#](?:[^:#]|:(?=\S))*): +)?(?:[!&]\S*\s+)*)[[{][^#]*[\]}]( +#.*)?$/
+  /^( *(?:[-?:] +)*(?:(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^ \t\r\n"'|>[{:#](?:[^:#]|:(?=[^ \t\r\n]))*): +)?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*)[[{][^#]*[\]}]( +#.*)?$/
 
 /** Matches a quoted scalar, but not quotes within a plain one. */
 const QUOTED =
-  /((?:^[ ?:-]*|[[{,] *(?:\? +)?|: +)(?:[!&]\S* +)*)(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')/g
+  /((?:^[ ?:-]*|[[{,] *(?:\? +)?|: +)(?:[!&][^ \t\r\n]* +)*)(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')/g
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -260,7 +262,7 @@ function endsWithOpenComment(text: string): boolean {
  */
 function getLastNode(text: string): string {
   // The lines of a root scalar may be unindented
-  const root = text.replace(/^(?:--- )?(?:[!&]\S*\s+)*/, '')
+  const root = text.replace(/^(?:--- )?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*/, '')
   if (!/^[[{]/.test(root) && !ITEM.test(root)) return text
   if (text.includes('\r')) text = text.replace(/\r\n?/g, '\n')
   const lines: string[] = []
@@ -310,7 +312,7 @@ function getLastNode(text: string): string {
 function leaveOutFlowItems(line: string): string {
   // A number sign in quotes or after another character starts no comment
   const plain = line.includes('#')
-    ? line.replace(QUOTED, '$1""').replace(/([^\s#])#+/g, '$1')
+    ? line.replace(QUOTED, '$1""').replace(/([^ \t#])#+/g, '$1')
     : line
   return FLOW_LINE.test(plain) ? plain.replace(FLOW_LINE, '$1[]$2') : line
 }
@@ -319,9 +321,9 @@ function leaveOutFlowItems(line: string): string {
 function getFirstLineOfParent(line: string, childIndent: number): string {
   const indicators = line.slice(0, childIndent)
   // With an indent of one, a scalar starts one column after its next lines
-  const child = line.slice(childIndent).trimStart()
+  const child = line.slice(childIndent).replace(/^[ \t]+/, '')
   if (/[^ ?:-]/.test(indicators) || !ITEM.test(child)) return line
-  return indicators + (/^(?:[!&]\S*\s+)*/.exec(child)?.[0] ?? '')
+  return indicators + (/^(?:[!&][^ \t\r\n]*[ \t\r\n]+)*/.exec(child)?.[0] ?? '')
 }
 
 function parseDocument(source: string): CSTDocument | undefined {
