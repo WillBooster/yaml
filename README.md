@@ -63,6 +63,7 @@ Fixed when reading:
   integer starts with `0`.
 - A carriage return without a line feed is a line break. The tokens of the CST have a line feed in its place.
 - A tab may come before the only scalar of a document.
+- `directives` has an effect in `toStringDefaults`, too.
 - Input parsed in chunks by `Parser` and `Lexer` gives the same tokens as the whole.
 - `LineCounter` counts the lines within text that is an error.
 - Changing a clone of an `!!omap` no longer changes the original.
@@ -76,8 +77,10 @@ Reported as errors, as the YAML specification requires:
 
 Faster:
 
-- Parsing typical documents takes about 40% of the CPU instructions that `yaml` 2.9.1 needs in Node.js, and writing them
-  about 60%. Long block scalars take about as many as before.
+- Compared with version 1.0.0 of this package in Node.js, parsing configuration files and lockfiles takes about half of the
+  time, and writing them about 70%. Long block scalars take about 80% to parse, and as long as before to write.
+- In exchange, writing takes up to 25% longer in Node.js if most strings of a document need quotes, or if a comment follows
+  its contents.
 - A parsed document holds less memory.
 - A string from the source, such as a value, comment, or error message, no longer keeps the whole source in memory, but at
   most 1,024 characters around it.
