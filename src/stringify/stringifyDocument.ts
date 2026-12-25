@@ -36,19 +36,19 @@ import {
 type TextEnd =
   'closed' | 'open' | 'open scalar' | 'kept scalar' | 'block scalar' | 'empty'
 
-// In these, `\s` would also match characters that are not white space in YAML
+// Here, `\s` and `.` would differ from the white space and line breaks of YAML
 
 /** Matches the first line of an item of a block collection. */
 const ITEM =
-  /^(?:[-?:](?:[ \t\r\n]|$)|(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\.)*"[ \t\r\n]*|'(?:[^']|'')*'[ \t\r\n]*|[^"'|>].*?):(?:[ \t\r\n]|$))/
+  /^(?:[-?:](?:[ \t\r\n]|$)|(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\[^\r\n])*"[ \t\r\n]*|'(?:[^']|'')*'[ \t\r\n]*|[^"'|>][^\r\n]*?):(?:[ \t\r\n]|$))/
 
 /** Matches a line with a flow collection that ends in it. */
 const FLOW_LINE =
-  /^( *(?:[-?:] +)*(?:(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^ \t\r\n"'|>[{:#](?:[^:#]|:(?=[^ \t\r\n]))*): +)?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*)[[{][^#]*[\]}]( +#.*)?$/
+  /^( *(?:[-?:] +)*(?:(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*'|[^ \t\r\n"'|>[{:#](?:[^:#]|:(?=[^ \t\r\n]))*): +)?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*)[[{][^#]*[\]}]( +#[^\r\n]*)?$/
 
 /** Matches a quoted scalar, but not quotes within a plain one. */
 const QUOTED =
-  /((?:^[ ?:-]*|[[{,] *(?:\? +)?|: +)(?:[!&][^ \t\r\n]* +)*)(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')/g
+  /((?:^[ ?:-]*|[[{,] *(?:\? +)?|: +)(?:[!&][^ \t\r\n]* +)*)(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*')/g
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
