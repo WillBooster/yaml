@@ -1,5 +1,5 @@
 import type { Document } from '../doc/Document.ts'
-import { isNode } from '../nodes/identity.ts'
+import { isNode, isPair } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
 import type { BlockScalar, Token } from '../parse/cst.ts'
@@ -37,7 +37,12 @@ export function stringifyDocument(
   const { commentString } = ctx.options
   // Custom code may change the document while it is written
   const { comment } = doc
-  if (comment) ctx.textEnd = { source: undefined }
+  // Users may set the contents to any value
+  const contents =
+    isNode(doc.contents) || isPair(doc.contents)
+      ? doc.contents
+      : doc.createNode(doc.contents)
+  if (comment) ctx.textEnd = { root: contents, source: undefined }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -50,17 +55,17 @@ export function stringifyDocument(
   let contentComment = null
   let body = ''
   if (doc.contents) {
-    if (isNode(doc.contents)) {
-      if (doc.contents.commentBefore) {
-        const cs = commentString(doc.contents.commentBefore)
+    if (isNode(contents)) {
+      if (contents.commentBefore) {
+        const cs = commentString(contents.commentBefore)
         lines.push(indentComment(cs, ''))
       }
       // top-level block scalars need to be indented if followed by a comment
       ctx.forceBlockIndent = !!comment
-      contentComment = doc.contents.comment
+      contentComment = contents.comment
     }
     body = stringify(
-      doc.contents,
+      contents,
       ctx,
       () => (contentComment = null),
       () => (chompKeep = true)
@@ -71,8 +76,8 @@ export function stringifyDocument(
       chompKeep = false
     }
     if (
-      isNode(doc.contents) &&
-      doc.contents.spaceBefore &&
+      isNode(contents) &&
+      contents.spaceBefore &&
       hasDirectives &&
       (body || lines.length > contentsAt)
     )
@@ -86,7 +91,7 @@ export function stringifyDocument(
       lines[lines.length - 1] = `--- ${body}`
     } else if (body || lines[lines.length - 1] !== '') lines.push(body)
   } else {
-    lines.push(stringify(doc.contents, ctx))
+    lines.push(stringify(contents, ctx))
   }
   const hasMarker = !!doc.directives?.docEnd
   const footer = hasMarker && comment ? commentString(comment) : ''
@@ -102,8 +107,8 @@ export function stringifyDocument(
     : 'closed'
   // The comment would be that of the empty node
   if (
-    hasMarker &&
-    (ctx.emptyNode === doc.contents || (isRoot && end === 'empty'))
+    (hasMarker || body) &&
+    (ctx.emptyNode === contents || (isRoot && end === 'empty'))
   )
     end = 'open'
   if (end === 'open') {

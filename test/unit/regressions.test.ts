@@ -925,10 +925,12 @@ test.each(['? - a', '- ? - a', 'a: 1\n? a: 1', 'a: 1', '|-\na', '>-\na', '# x', 
         return text;
       }
     }
-    const options = { customTags: [{ tag: '!a', collection: 'map', nodeClass: CustomMap }] } as const;
-    const doc = YAML.parseDocument('!a\nb: 1\n...\n', { customTags: [...options.customTags] });
-    doc.comment = ' first\n last';
-    expect(YAML.parseDocument(doc.toString(), { logLevel: 'silent' }).comment).toBe(doc.comment);
+    const customTags: YAML.CollectionTag[] = [{ tag: '!a', collection: 'map', nodeClass: CustomMap }];
+    for (const end of ['', '...\n']) {
+      const doc = YAML.parseDocument(`!a\nb: 1\n${end}`, { customTags });
+      doc.comment = ' first\n last';
+      expect(YAML.parseDocument(doc.toString(), { logLevel: 'silent' }).comment).toBe(doc.comment);
+    }
   }
 );
 
