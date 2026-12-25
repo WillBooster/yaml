@@ -5,7 +5,7 @@ import { CHUNK_LENGTH, copyString } from '../parse/lexer.ts'
 import { resolveString } from '../schema/common/string.ts'
 import type { Schema } from '../schema/Schema.ts'
 import { mayMatchBuiltinTag } from '../schema/tags.ts'
-import type { ScalarTag } from '../schema/types.ts'
+import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import type { ComposeContext } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveBlockScalar } from './resolve-block-scalar.ts'
@@ -135,9 +135,7 @@ function findScalarTagByTest(
     ) as ScalarTag) || schema[SCALAR]
 
   if (schema.compat) {
-    const compat =
-      schema.compat.find(tag => tag.default && tag.test?.test(value)) ??
-      schema[SCALAR]
+    const compat = findCompatTag(schema.compat, value) ?? schema[SCALAR]
     if (tag.tag !== compat.tag) {
       const ts = directives.tagString(tag.tag)
       const cs = directives.tagString(compat.tag)
@@ -147,4 +145,12 @@ function findScalarTagByTest(
   }
 
   return tag
+}
+
+/** Finds the tag of a plain scalar without a tag in the compatible schema. */
+export function findCompatTag(
+  compat: ReadonlyArray<CollectionTag | ScalarTag>,
+  value: string
+) {
+  return compat.find(tag => tag.default && tag.test?.test(value))
 }

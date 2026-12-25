@@ -1398,6 +1398,7 @@ test('a document comment does not give a last key without a value another value'
     { schema: 'json' },
     { compat: 'failsafe' },
     { compat: 'core', version: '1.1' },
+    { compat: [{ ...blank, default: 'key' }, 'null'] },
   ];
   for (const options of cases) {
     const doc = YAML.parseDocument('? - "a"\n', options);

@@ -1,3 +1,4 @@
+import { findCompatTag } from '../compose/compose-scalar.ts'
 import type { Collection } from '../nodes/Collection.ts'
 import { isNode, isPair, isScalar } from '../nodes/identity.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
@@ -199,26 +200,25 @@ function stringifyFlowCollection(
 
 function getNullText(ctx: StringifyContext) {
   const { directives, schema } = ctx.doc
-  for (const text of ['null', '~'])
-    if (findNullTag(text, schema.tags, ctx)) return text
+  for (const text of ['null', '~']) if (findNullTag(text, ctx)) return text
   const tag = schema.tags.find(t => resolvesToNull(t, '', ctx))
   return directives && tag ? directives.tagString(tag.tag) : 'null'
 }
 
 /** Whether a value without any text is null, also in the compatible schema. */
 export function isEmptyValueNull(ctx: StringifyContext): boolean {
-  const { compat, tags } = ctx.doc.schema
-  const tag = findNullTag('', tags, ctx)
-  return !!tag && (!compat || findNullTag('', compat, ctx)?.tag === tag.tag)
+  const { compat } = ctx.doc.schema
+  const tag = findNullTag('', ctx)
+  if (!tag || !compat) return !!tag
+  const compatTag = findCompatTag(compat, '')
+  return compatTag?.tag === tag.tag && resolvesToNull(compatTag, '', ctx)
 }
 
 /** Finds the tag of a plain scalar without a tag if its value is null. */
-function findNullTag(
-  text: string,
-  tags: ReadonlyArray<ScalarTag | CollectionTag>,
-  ctx: StringifyContext
-) {
-  const tag = tags.find(t => t.default === true && t.test?.test(text))
+function findNullTag(text: string, ctx: StringifyContext) {
+  const tag = ctx.doc.schema.tags.find(
+    t => t.default === true && t.test?.test(text)
+  )
   return tag && resolvesToNull(tag, text, ctx) ? tag : undefined
 }
 
