@@ -105,8 +105,8 @@ export function getFirstLineNode(node: ParsedNode): ParsedNode {
   if (!isCollection(node) || node.flow || node.items.length === 0) return node
   const it = node.items[0]
   const first = isPair(it) ? it.key : it
-  // Custom tags may add other values
-  return isNode(first) ? first : node
+  // Custom tags may add other values, or freeze the nodes
+  return isNode(first) && Object.isExtensible(first) ? first : node
 }
 
 export function prependComment(node: ParsedNode, comment: string) {

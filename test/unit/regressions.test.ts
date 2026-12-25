@@ -583,6 +583,23 @@ test('a custom tag that replaces a built-in one stringifies the strings that it 
   expect(doc.toString()).toBe('!!binary base64:SGVsbG8=\n');
 });
 
+test.each(['!locked\n# name\n- demo\n', '# name\n!locked\n- demo\n'])(
+  'a custom tag may freeze the items of %j',
+  (source) => {
+    const tag: YAML.CollectionTag = {
+      tag: '!locked',
+      collection: 'seq',
+      resolve: (seq) => {
+        for (const item of seq.items) Object.freeze(item);
+        return seq;
+      },
+    };
+    const doc = YAML.parseDocument(source, { customTags: [tag] });
+    expect(doc.toJS()).toEqual(['demo']);
+    expect(doc.toString()).toContain('# name\n');
+  }
+);
+
 test('a custom tag with the resolver of a built-in one uses its own stringifier', () => {
   const { tags } = new YAML.Schema({ schema: 'core' });
   const { resolve } = tags.find((tag) => tag.tag === 'tag:yaml.org,2002:str') as YAML.ScalarTag;
