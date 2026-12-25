@@ -72,6 +72,10 @@ export const hasCustomWriter = (tag: CollectionTag | ScalarTag, node: Node) =>
     ? !builtinWriters.has(tag.stringify)
     : isCollection(node) && !builtinWriters.has(node.toString)
 
+/** @returns `true` if no custom code writes a scalar with one of the `tags` */
+export const hasOnlyBuiltinWriters = (tags: Array<CollectionTag | ScalarTag>) =>
+  tags.every(tag => !tag.stringify || builtinWriters.has(tag.stringify))
+
 /** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
 export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
   tags.every(tag => !tag.default || !tag.test || builtinTests.has(tag.test))

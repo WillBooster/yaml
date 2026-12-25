@@ -2,6 +2,7 @@ import type { Document } from '../doc/Document.ts'
 import { isNode, isPair } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
+import { hasOnlyBuiltinWriters } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import {
   type BlockScalar,
@@ -60,7 +61,12 @@ export function stringifyDocument(
     isNode(doc.contents) || isPair(doc.contents)
       ? doc.contents
       : doc.createNode(doc.contents, { onTagObj: tag => (rootTag = tag) })
-  if (comment) ctx.textEnd = { root: contents, source: undefined }
+  if (comment)
+    ctx.textEnd = {
+      onlyBuiltinWriters: hasOnlyBuiltinWriters(doc.schema.tags),
+      root: contents,
+      source: undefined
+    }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
