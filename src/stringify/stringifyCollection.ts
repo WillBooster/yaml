@@ -1,5 +1,5 @@
 import type { Collection } from '../nodes/Collection.ts'
-import { isNode, isPair } from '../nodes/identity.ts'
+import { isNode, isPair, isScalar } from '../nodes/identity.ts'
 import type { StringifyContext } from './stringify.ts'
 import { stringify } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
@@ -69,7 +69,8 @@ function stringifyBlockCollection(
       () => (chompKeep = true)
     )
     // Without its own `?`, an empty key would add a value to the previous key
-    if (afterLoneKey && /^:(?:[ \t\n]|$)/.test(str)) str = `? \n${indent}${str}`
+    if (!blockItemPrefix && afterLoneKey && /^:(?:[ \t\n]|$)/.test(str))
+      str = `? \n${indent}${str}`
     afterLoneKey = isPair(item) && item.value == null && str[0] === '?'
     if (comment) {
       const lc = lineComment(str, itemIndent, commentString(comment))
@@ -141,8 +142,9 @@ function stringifyFlowCollection(
 
     if (comment) reqNewline = true
     let str = stringify(item, itemCtx, () => (comment = null))
-    // An empty string would not be parsed as an item
-    if (str === '' && !ctx.inStringifyKey) str = 'null'
+    // Without any text, there would be no item
+    if (str === '' && !ctx.inStringifyKey)
+      str = (isScalar(item) ? item.value : item) === '' ? '""' : 'null'
     reqNewline ||= lines.length > linesAtValue || str.includes('\n')
     if (i < items.length - 1) {
       str += ','
