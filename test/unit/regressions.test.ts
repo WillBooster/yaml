@@ -1358,6 +1358,20 @@ test.each(['? - a\n', 'x:\n  ? - a\n', '- |+\n  a\n\n', 'a:\n'])(
   }
 );
 
+test('a document comment after custom text that ends with a bracket of a plain scalar', () => {
+  class CustomMap extends YAML.YAMLMap {
+    override toString(): string {
+      return '? [k]: a]';
+    }
+  }
+  const doc = new YAML.Document();
+  doc.contents = new CustomMap(doc.schema);
+  doc.comment = ' footer';
+  const res = YAML.parseDocument(doc.toString());
+  expect(res.errors).toEqual([]);
+  expect(res.comment).toBe(' footer');
+});
+
 test.each(['k', ':k', '-k', '?k', '- k', ': k', '"k', 'a,"'])(
   'a document comment after a scalar with the key %j',
   (key) => {

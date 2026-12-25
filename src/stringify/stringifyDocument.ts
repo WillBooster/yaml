@@ -48,7 +48,7 @@ const FLOW_START =
 
 /** Matches a quoted scalar in a flow collection, but not quotes within a plain one. */
 const QUOTED =
-  /((?:[[{,][ \t]*(?:\?[ \t]+)?|:[ \t]+)(?:[!&][^ \t\r\n]*[ \t]+)*)(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*')/g
+  /((?:[[{,][ \t]*(?:\?[ \t]+)?|:[ \t]+|[\]}][ \t]*:)(?:[!&][^ \t\r\n]*[ \t]+)*)(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*')(?:[ \t]*:[ \t]*(?:[!&][^ \t\r\n]*[ \t]+)*(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*'))?/g
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -324,10 +324,12 @@ function leaveOutFlowItems(line: string): string {
   if (start === undefined) return line
   let flow = line.slice(start.length)
   // A number sign in quotes or after another character starts no comment
-  if (flow.includes('#'))
+  if (/#|[\]}][ \t]*:/.test(flow))
     flow = flow.replace(QUOTED, '$1""').replace(/([^ \t#])#+/g, '$1')
-  const end = /^[^#]*[\]}]([ \t]+(?:#[^\r\n]*)?)?$/.exec(flow)
-  return end ? `${start}[]${end[1] ?? ''}` : line
+  const end = /^([^#]*[\]}])([ \t]+(?:#[^\r\n]*)?)?$/.exec(flow)
+  // The end may be that of a plain value, with a flow collection as its key
+  if (!end || /[\]}][ \t]*:/.test(end[1])) return line
+  return `${start}[]${end[2] ?? ''}`
 }
 
 /** Leaves out another child, of which the next lines would be missing. */
