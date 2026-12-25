@@ -111,7 +111,11 @@ function stringifyFlowCollection(
     options: { commentString }
   } = ctx
   itemIndent += indentStep
-  const itemCtx = { ...ctx, indent: itemIndent, inFlow: true }
+  const itemCtx: StringifyContext = {
+    ...ctx,
+    indent: itemIndent,
+    inFlow: true
+  }
 
   let reqNewline = false
   let linesAtValue = 0
@@ -144,9 +148,8 @@ function stringifyFlowCollection(
     let str = stringify(item, itemCtx, () => (comment = null))
     // Without any text, there would be no item
     if (str === '' && !ctx.inStringifyKey) {
-      const value = isScalar(item) ? item.value : item
-      // As in createNode(), a String object is a string
-      str = (value as any)?.valueOf?.() === '' ? '""' : 'null'
+      const node = itemCtx.emptyNode
+      str = isScalar(node) && node.value === '' ? '""' : 'null'
     }
     reqNewline ||= lines.length > linesAtValue || str.includes('\n')
     if (i < items.length - 1) {

@@ -511,9 +511,12 @@ function measureHeap(): number {
 
 test('an empty string in a flow collection keeps its value with the failsafe schema', () => {
   const options = { schema: 'failsafe' } as const;
-  const doc = new YAML.Document([''], options);
-  doc.add(new Object(''));
-  expect(YAML.parse(doc.toString({ collectionStyle: 'flow' }), options)).toEqual(['', '']);
+  const empty = new YAML.Scalar('');
+  const doc = new YAML.Document([empty, new Object('')], options);
+  doc.add(doc.createAlias(empty));
+  // oxlint-disable-next-line unicorn/no-null -- Only null disables directives, for which aliases are resolved.
+  doc.setSchema(null, { schema: new YAML.Schema(options) });
+  expect(YAML.parse(doc.toString({ collectionStyle: 'flow' }), options)).toEqual(['', '', '']);
 });
 
 test('an empty key after a key without a value stays in its item of an ordered map', () => {
