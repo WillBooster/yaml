@@ -9,12 +9,19 @@ import {
   isScalar
 } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
+import type { Pair } from '../nodes/Pair.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
 import { hasOnlyBuiltinTests, isUnresolvedBy } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
+
+/**
+ * A comment after an `open` key is read as a part of it, and so is one after a `block scalar` without an empty line
+ * between them.
+ */
+export type LoneKeyKind = 'closed' | 'block scalar' | 'open'
 
 export type StringifyContext = {
   actualString?: boolean
@@ -25,6 +32,8 @@ export type StringifyContext = {
   doc: Document
   forceBlockIndent?: boolean
   implicitKey?: boolean
+  /** The pair that was last written without a value indicator, recorded if the document has a comment */
+  lastLoneKey?: { pair?: Readonly<Pair>; kind: LoneKeyKind }
   indent: string
   indentStep: string
   indentAtStart?: number

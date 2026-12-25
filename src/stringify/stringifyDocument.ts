@@ -1,12 +1,11 @@
 import type { Document } from '../doc/Document.ts'
-import type { Collection } from '../nodes/Collection.ts'
-import { isCollection, isNode, isPair, isScalar } from '../nodes/identity.ts'
+import { isCollection, isNode, isPair } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
-import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
 import {
   createStringifyContext,
   stringify,
+  type LoneKeyKind,
   type StringifyContext
 } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
@@ -28,6 +27,7 @@ export function stringifyDocument(
 
   const ctx: StringifyContext = createStringifyContext(doc, options)
   const { commentString } = ctx.options
+  if (doc.comment) ctx.lastLoneKey = { kind: 'closed' }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -77,7 +77,7 @@ export function stringifyDocument(
   } else {
     lines.push(stringify(doc.contents, ctx))
   }
-  const loneKey = doc.comment ? getLoneKeyKind(doc.contents, ctx) : 'none'
+  const loneKey = getKindOfLastKey(doc.contents, ctx)
   const isKeyOpen =
     loneKey === 'open' || (loneKey === 'block scalar' && chompKeep)
   if (doc.directives?.docEnd || isKeyOpen) {
@@ -114,43 +114,14 @@ function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
   if (footer || !chompKeep) lines.push(indentComment(footer, ''))
 }
 
-/**
- * If the last pair of `node` has only a key, a comment after an `open` one is read as a part of it, and so is one after a
- * `block scalar` without an empty line between them.
- */
-function getLoneKeyKind(
+function getKindOfLastKey(
   node: unknown,
-  { inFlow }: StringifyContext
-): 'none' | 'block scalar' | 'open' {
-  const isBlock = ({ flow, items }: Collection) =>
-    items.length > 0 && !(inFlow ?? flow)
-  while (isCollection(node) && isBlock(node)) {
+  { lastLoneKey }: StringifyContext
+): LoneKeyKind {
+  while (lastLoneKey?.pair && isCollection(node)) {
     const item: unknown = node.items[node.items.length - 1]
-    if (!isPair(item)) node = item
-    else if (item.value != null && !isNullInSet(item.value, node))
-      node = item.value
-    else {
-      const { key } = item
-      if (isCollection(key)) return isBlock(key) ? 'open' : 'none'
-      if (isScalar(key)) return getScalarKind(key)
-      return key == null || (!isNode(key) && typeof key === 'object')
-        ? 'open'
-        : 'none'
-    }
+    if (item === lastLoneKey.pair) return lastLoneKey.kind
+    node = isPair(item) ? item.value : item
   }
-  return 'none'
-}
-
-const isNullInSet = (value: unknown, { tag }: Collection) =>
-  tag === 'tag:yaml.org,2002:set' && isScalar(value) && value.value == null
-
-function getScalarKind({ source, type, value }: Scalar) {
-  if ((value == null && !source) || (value === '' && type === 'PLAIN'))
-    return 'open'
-  if (type === 'QUOTE_DOUBLE' || type === 'QUOTE_SINGLE') return 'none'
-  return type === 'BLOCK_FOLDED' ||
-    type === 'BLOCK_LITERAL' ||
-    (typeof value === 'string' && value.includes('\n'))
-    ? 'block scalar'
-    : 'none'
+  return 'closed'
 }
