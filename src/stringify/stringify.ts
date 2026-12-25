@@ -33,7 +33,11 @@ export type StringifyContext = {
   implicitKey?: boolean
   isFooterOnMarker?: boolean | undefined
   /** How the text written so far ends, tracked if the document has a comment */
-  textEnd?: { kind: TextEndKind }
+  textEnd?: {
+    kind: TextEndKind
+    /** The last written node without its properties */
+    content?: string | undefined
+  }
   indent: string
   indentStep: string
   indentAtStart?: number
@@ -181,7 +185,10 @@ export function stringify(
   onChompKeep?: () => void
 ): string {
   if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
-  if (ctx.textEnd) ctx.textEnd.kind = 'closed'
+  if (ctx.textEnd) {
+    ctx.textEnd.kind = 'closed'
+    ctx.textEnd.content = undefined
+  }
   if (isAlias(item)) {
     if (ctx.doc.directives) return item.toString(ctx)
 
@@ -213,6 +220,7 @@ export function stringify(
         ? stringifyString(node, ctx, onComment, onChompKeep)
         : node.toString(ctx, onComment, onChompKeep)
   ctx.emptyNode = str === '' ? node : undefined
+  if (ctx.textEnd) ctx.textEnd.content = str
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['
     ? `${props} ${str}`

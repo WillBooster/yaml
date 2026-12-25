@@ -76,7 +76,8 @@ export function stringifyPair(
       return str === '' ? '?' : explicitKey ? `? ${str}` : str
     }
   } else if ((allNullValues && !simpleKeys) || (value == null && explicitKey)) {
-    if (ctx.textEnd) ctx.textEnd.kind = getKeyKind(str, isKeyCollection)
+    if (ctx.textEnd)
+      ctx.textEnd.kind = getKeyKind(ctx.textEnd.content, isKeyCollection)
     str = `? ${str}`
     if (keyComment && !keyCommentDone) {
       str += lineComment(str, ctx.indent, commentString(keyComment))
@@ -182,11 +183,11 @@ export function stringifyPair(
   return str
 }
 
-function getKeyKind(str: string, isCollection: boolean): TextEndKind {
-  const content = str.replace(
-    /^(?:(?:[&!][^ \t\r\n]*|#[^\r\n]*)(?:[ \t\r\n]+|$))+/,
-    ''
-  )
+function getKeyKind(
+  content: string | undefined,
+  isCollection: boolean
+): TextEndKind {
+  if (content === undefined) return 'closed'
   if (isCollection) return /^[[{]/.test(content) ? 'closed' : 'open key'
   if (!content) return 'open key'
   return /^[|>]/.test(content) ? 'block scalar key' : 'closed'
