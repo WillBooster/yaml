@@ -363,10 +363,8 @@ test.each([
   ['a flow collection', 'a: ["b"]\n', { inFlow: true }],
 ])('a multiline value set in the tokens of %s', (_name, source, context) => {
   const [token] = [...new YAML.Parser().parse(source)];
-  YAML.CST.visit(token as YAML.CST.Document, ({ key, value }) => {
-    // The first item of a flow sequence is its key.
-    const scalar = [key, value].find((node) => YAML.CST.isScalar(node) && node.type.endsWith('-scalar'));
-    if (scalar) YAML.CST.setScalarValue(scalar, ' x\ny', context);
+  YAML.CST.visit(token as YAML.CST.Document, ({ value }) => {
+    if (YAML.CST.isScalar(value)) YAML.CST.setScalarValue(value, ' x\ny', context);
   });
   const document = YAML.parseDocument(YAML.CST.stringify(token!));
   expect(document.errors).toEqual([]);
