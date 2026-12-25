@@ -557,3 +557,12 @@ test.each([
   const doc = YAML.parseDocument(source, options);
   expect(YAML.parse(doc.toString(), options)).toBe(source.split(' ')[1]);
 });
+
+test.each([
+  ['sequences', '- ', '\n- b\n'],
+  ['explicit keys', '? ', '\n? b\n'],
+  ['flow sequences', '[', '\n--- b\n'],
+])('closing deeply nested %s does not exhaust the call stack', (_name, start, end) => {
+  const tokens = [...new YAML.Parser().parse(`${start.repeat(50_000)}a${end}`)];
+  expect(tokens.length).toBeGreaterThan(0);
+});

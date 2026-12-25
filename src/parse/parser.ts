@@ -387,7 +387,22 @@ export class Parser {
     return st
   }
 
-  private step(): void {
+  private isRepeated = false
+
+  /** Pass the current token to the parent, without a call for each level of a deeply nested collection */
+  private popAndRepeat() {
+    this.pop()
+    this.isRepeated = true
+  }
+
+  private step() {
+    do {
+      this.isRepeated = false
+      this.stepOnce()
+    } while (this.isRepeated)
+  }
+
+  private stepOnce(): void {
     const top = this.peek(1)
     if (this.type === 'doc-end' && top?.type !== 'doc-end') {
       this.popAll()
@@ -598,8 +613,7 @@ export class Parser {
     switch (this.type) {
       case 'doc-start': {
         if (findNonEmptyIndex(doc.start) !== -1) {
-          this.pop()
-          this.step()
+          this.popAndRepeat()
         } else doc.start.push(this.sourceToken)
         return
       }
@@ -662,8 +676,7 @@ export class Parser {
         break
       /* istanbul ignore next should not happen */
       default:
-        this.pop()
-        this.step()
+        this.popAndRepeat()
     }
   }
 
@@ -870,8 +883,7 @@ export class Parser {
         }
       }
     } else this.splitLastItem(map, this.indent)
-    this.pop()
-    this.step()
+    this.popAndRepeat()
   }
 
   private blockSequence(seq: BlockSequence) {
@@ -935,8 +947,7 @@ export class Parser {
         return
       }
     }
-    this.pop()
-    this.step()
+    this.popAndRepeat()
   }
 
   private flowCollection(fc: FlowCollection) {
@@ -992,8 +1003,7 @@ export class Parser {
       /* istanbul ignore else should not happen */
       if (bv) this.stack.push(bv)
       else {
-        this.pop()
-        this.step()
+        this.popAndRepeat()
       }
     } else {
       const parent = this.peek(2)
@@ -1003,8 +1013,7 @@ export class Parser {
           (this.type === 'newline' &&
             !parent.items[parent.items.length - 1].sep))
       ) {
-        this.pop()
-        this.step()
+        this.popAndRepeat()
       } else if (
         this.type === 'map-value-ind' &&
         parent.type !== 'flow-collection'
@@ -1120,8 +1129,7 @@ export class Parser {
       case 'flow-seq-end':
       case 'flow-map-end':
       case 'map-value-ind':
-        this.pop()
-        this.step()
+        this.popAndRepeat()
         break
       case 'newline':
         this.onKeyLine = false
