@@ -1304,6 +1304,23 @@ test.each(['\n', '\r', '\r\n'])(
   }
 );
 
+test.each(['\n', '\r', '\r\n'])('a header comment that a formatter breaks with %j stays out of the scalar', (eol) => {
+  const commentString = (comment: string): string => `#${comment}${eol}  # wrapped`;
+  for (const source of [
+    'a: >+ # note\n  hello\n\n',
+    '| # note\n  hello\n',
+    '- |2- # note\n    hello\n',
+    '- | # note\n',
+  ]) {
+    const doc = YAML.parseDocument(source);
+    const written = YAML.parseDocument(doc.toString({ commentString }));
+    expect(written.errors).toEqual([]);
+    expect(written.toJS()).toEqual(doc.toJS());
+    expect(written.toString()).toContain('# note');
+    expect(written.toString()).toContain('# wrapped');
+  }
+});
+
 test('the default for directives of a document applies to its markers', () => {
   const options = { toStringDefaults: { directives: false }, logLevel: 'silent' } as const;
   for (const source of ['? - a\n', 'k:\n  ? - a\n', '---\na: 1\n']) {

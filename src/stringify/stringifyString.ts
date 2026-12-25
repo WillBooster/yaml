@@ -185,6 +185,15 @@ try {
   blockEndNewlines = /\n+(?!\n|$)/g
 }
 
+/** The header has a single line: The next one would be a part of the scalar. */
+function formatHeaderComment(
+  comment: string,
+  commentString: (comment: string) => string
+): string {
+  const toSingleLine = (str: string) => str.replace(/ ?[\r\n]+/g, ' ')
+  return toSingleLine(commentString(toSingleLine(comment)))
+}
+
 function blockString(
   { comment, type, value }: StringifyScalar,
   ctx: StringifyContext,
@@ -226,7 +235,7 @@ function blockString(
   if (!value) {
     let header = needsIndicator ? String(indentSize) : ''
     if (comment) {
-      header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+      header += ' ' + formatHeaderComment(comment, commentString)
       if (onComment) onComment()
     }
     return `${literal ? '|' : '>'}${header}\n`
@@ -275,7 +284,7 @@ function blockString(
   // Leading | or > is added later
   let header = (needsIndicator ? indentSize : '') + chomp
   if (comment) {
-    header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+    header += ' ' + formatHeaderComment(comment, commentString)
     if (onComment) onComment()
   }
 
