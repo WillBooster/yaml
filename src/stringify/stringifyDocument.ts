@@ -250,8 +250,8 @@ function endsWithOpenComment(text: string): boolean {
  */
 function getLastNode(text: string): string {
   // The contents of a root block scalar may be unindented
-  if (text.includes('\r') || /^(?:--- )?(?:[!&]\S*\s+)*[|>]/.test(text))
-    return text
+  if (/^(?:--- )?(?:[!&]\S*\s+)*[|>]/.test(text)) return text
+  if (text.includes('\r')) text = text.replace(/\r\n?/g, '\n')
   const lines: string[] = []
   let minIndent = Infinity
   let end = text.length
@@ -260,8 +260,7 @@ function getLastNode(text: string): string {
     let first = start
     while (text[first] === ' ') first++
     const char = first < end ? text[first] : ''
-    // The line that starts a flow collection may be indented like its end
-    if (char === ']' || char === '}') return text
+    const isFlowEnd = char === ']' || char === '}'
     if (!char || char === '#' || char === '\t') {
       // Such a line may be the first one of a block scalar and set its indent
       if (minIndent === Infinity || (char === '#' && first - start < minIndent))
@@ -276,10 +275,18 @@ function getLastNode(text: string): string {
       if (indent < minIndent)
         lines.push(getFirstLineOfParent(text.slice(start, end), minIndent))
       // The contents of a scalar may be indented like its first line
-      else if (indent === minIndent && !ITEM.test(text.slice(first, end)))
+      else if (
+        indent === minIndent &&
+        !isFlowEnd &&
+        !ITEM.test(text.slice(first, end))
+      )
         lines.push(text.slice(start, end))
-      // The key of an explicit value is indented like the value
-      minIndent = Math.min(minIndent, char === ':' ? indent + 1 : indent)
+      // The key of an explicit value, or the start of a flow collection, may be
+      // indented like this line
+      minIndent = Math.min(
+        minIndent,
+        char === ':' || isFlowEnd ? indent + 1 : indent
+      )
     }
     end = start - 1
   }
