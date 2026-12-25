@@ -72,11 +72,20 @@ const boundMethods = new WeakMap<
 >()
 
 function bindMapMethods(omap: YAMLOMap, names: MapMethod[]) {
-  const bound: Partial<Record<MapMethod, unknown>> = {}
-  for (const name of names)
-    bound[name] = (YAMLMap.prototype[name] as () => unknown).bind(omap)
-  Object.assign(omap, bound)
-  boundMethods.set(omap, { ...boundMethods.get(omap), ...bound })
+  const bound = { ...boundMethods.get(omap) }
+  for (const name of names) {
+    const value = (YAMLMap.prototype[name] as () => unknown).bind(omap)
+    const isNew = !Object.prototype.hasOwnProperty.call(omap, name)
+    // Users may have made a method read-only, which an assignment can't change
+    const attributes = isNew && {
+      configurable: true,
+      enumerable: true,
+      writable: true
+    }
+    if (Reflect.defineProperty(omap, name, { ...attributes, value }))
+      bound[name] = value
+  }
+  boundMethods.set(omap, bound)
 }
 
 /** Binds the methods that were copied from `source`, but not those of users. */

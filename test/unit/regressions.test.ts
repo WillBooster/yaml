@@ -231,6 +231,14 @@ describe('YAML 1.1', () => {
     expect([clone.get('a'), other.get('a')]).toEqual([1, undefined]);
   });
 
+  test('an ordered map with a read-only method can be cloned', () => {
+    const document = YAML.parseDocument<YAML.YAMLMap>('!!omap\n- a: 1\n', { version: '1.1' });
+    Object.defineProperty(document.contents, 'set', { writable: false });
+    const clone = document.clone();
+    clone.set('b', 2);
+    expect([document.has('b'), clone.has('b')]).toEqual([false, true]);
+  });
+
   test('an ordered map can be changed after its items were replaced', () => {
     const document = YAML.parseDocument<YAML.YAMLMap>('!!omap\n- a: 1\n- b: 2\n', { version: '1.1' });
     document.contents!.items = document.contents!.items.slice(1);
