@@ -134,7 +134,7 @@ export function stringifyDocument(
     if (end === 'kept scalar' && endSource)
       chompKeep ||= endsWithScalar(last, endSource)
     // Neither does a node whose comment is written as nothing but white space
-    else if (end === 'closed' && /[\n ]$/.test(last))
+    else if (end === 'closed' && /\s$/.test(last))
       chompKeep ||= endsInScalar(last)
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
