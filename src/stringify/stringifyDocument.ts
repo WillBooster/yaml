@@ -3,7 +3,7 @@ import { isNode, isPair } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
-import type { BlockScalar, Token } from '../parse/cst.ts'
+import { type BlockScalar, SCALAR, type Token } from '../parse/cst.ts'
 import { Lexer } from '../parse/lexer.ts'
 import { Parser } from '../parse/parser.ts'
 import {
@@ -187,9 +187,8 @@ function endsWithScalar(text: string, scalar: string): boolean {
   const source = scalar.trimStart()
   const comment = text.slice(text.lastIndexOf(source) + source.length)
   if (!comment) return true
-  let last = ''
-  for (const lexeme of new Lexer().lex(scalar + comment)) last = lexeme
-  return last.length > comment.length && last.endsWith(comment)
+  const lexemes = [...new Lexer().lex(scalar + comment)]
+  return lexemes[lexemes.length - 2] === SCALAR
 }
 
 function parseContents(source: string): Token | undefined {
