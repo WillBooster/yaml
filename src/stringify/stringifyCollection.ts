@@ -149,7 +149,7 @@ function stringifyFlowCollection(
     // Without any text, there would be no item
     if (str === '' && !ctx.inStringifyKey) {
       const node = itemCtx.emptyNode
-      str = isScalar(node) && node.value === '' ? '""' : 'null'
+      str = isScalar(node) && node.value === '' ? '""' : getNullText(ctx)
     }
     reqNewline ||= lines.length > linesAtValue || str.includes('\n')
     if (i < items.length - 1) {
@@ -190,6 +190,18 @@ function stringifyFlowCollection(
       return `${start}${fcPadding}${lines.join(' ')}${fcPadding}${end}`
     }
   }
+}
+
+function getNullText({ doc: { directives, schema } }: StringifyContext) {
+  const nullTag = 'tag:yaml.org,2002:null'
+  const readsAsNull = (text: string) =>
+    schema.tags.find(tag => tag.default === true && tag.test?.test(text))
+      ?.tag === nullTag
+  if (readsAsNull('null')) return 'null'
+  if (readsAsNull('~')) return '~'
+  return directives && schema.tags.some(({ tag }) => tag === nullTag)
+    ? directives.tagString(nullTag)
+    : 'null'
 }
 
 function addCommentBefore(

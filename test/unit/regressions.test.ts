@@ -1179,6 +1179,23 @@ test.each(['a: |+\n  x\n  # y\n\n\n', '|+\n  x # y\n\n\n', '- |+ # c\n  # y\n\n\
   }
 );
 
+test.each([
+  [/^(?:~|null)?$/, '[ null ]\n'],
+  [/^(?:~)?$/, '[ ~ ]\n'],
+  [/^$/, '[ !!null ]\n'],
+])('an empty item of a flow sequence reads back as null if %s matches null', (nullTest, expected) => {
+  const customTags = (tags: YAML.Tags): YAML.Tags =>
+    tags.map((tag) =>
+      typeof tag === 'object' && tag.tag === 'tag:yaml.org,2002:null'
+        ? { ...(tag as YAML.ScalarTag), test: nullTest }
+        : tag
+    );
+  const doc = YAML.parseDocument('-\n', { customTags });
+  const text = doc.toString({ collectionStyle: 'flow', nullStr: '' });
+  expect(text).toBe(expected);
+  expect(YAML.parse(text, { customTags })).toEqual(doc.toJS());
+});
+
 test.each(['', ' ', '\t'])(
   'empty lines after the comment of an item that a tag writes as %j settle at once',
   (text) => {
