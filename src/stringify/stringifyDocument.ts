@@ -1,7 +1,14 @@
 import type { Document } from '../doc/Document.ts'
-import { isCollection, isNode, isPair } from '../nodes/identity.ts'
+import type { Collection } from '../nodes/Collection.ts'
+import {
+  isAlias,
+  isCollection,
+  isNode,
+  isPair,
+  isScalar
+} from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
-import type { Pair } from '../nodes/Pair.ts'
+import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
 import {
   createStringifyContext,
@@ -34,11 +41,6 @@ export function stringifyDocument(
     lines.unshift(indentComment(cs, ''))
   }
 
-  const docEndComment =
-    doc.directives?.docEnd && doc.comment ? commentString(doc.comment) : ''
-  const isCommentOnMarker =
-    !!doc.directives?.docEnd && !/[\r\n]/.test(docEndComment)
-
   const contentsAt = lines.length
   let chompKeep = false
   let contentComment = null
@@ -50,8 +52,6 @@ export function stringifyDocument(
       }
       // top-level block scalars need to be indented if followed by a comment
       ctx.forceBlockIndent = !!doc.comment
-      if (doc.comment && !isCommentOnMarker)
-        ctx.pairBeforeComment = findLastPair(doc.contents)
       contentComment = doc.contents.comment
     }
     let body = stringify(
@@ -83,13 +83,16 @@ export function stringifyDocument(
   } else {
     lines.push(stringify(doc.contents, ctx))
   }
-  if (doc.directives?.docEnd) {
-    if (isCommentOnMarker) {
-      lines.push(docEndComment ? `... ${docEndComment}` : '...')
+  const isKeyOpen = !!doc.comment && endsWithOpenKey(doc.contents, options)
+  if (doc.directives?.docEnd || isKeyOpen) {
+    const footer = doc.comment ? commentString(doc.comment) : ''
+    if (!/[\r\n]/.test(footer)) {
+      lines.push(footer ? `... ${footer}` : '...')
+    } else if (isKeyOpen) {
+      lines.push('...', indentComment(footer, ''))
     } else {
       // After the marker, the lines would belong to the next document
-      const footer = getFooter(docEndComment, chompKeep)
-      if (footer || !chompKeep) lines.push(footer)
+      pushFooter(lines, footer, chompKeep)
       lines.push('...')
     }
   } else {
@@ -100,27 +103,48 @@ export function stringifyDocument(
       // The comment of an empty node may end with an empty line
       if ((!chompKeep || contentComment) && last && !last.endsWith('\n'))
         lines.push('')
-      const footer = getFooter(commentString(dc), chompKeep)
-      if (footer || !chompKeep) lines.push(footer)
+      pushFooter(lines, commentString(dc), chompKeep)
     }
   }
   return lines.join('\n') + '\n'
 }
 
-/** A block scalar that keeps its line breaks would also keep the empty lines at the start of the comment */
-function getFooter(comment: string, chompKeep: boolean) {
-  return indentComment(
-    chompKeep ? comment.replace(/^(?:[ \t]*(?:\r\n?|\n))+/, '') : comment,
-    ''
-  )
+function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
+  // A block scalar that keeps its line breaks would also keep the empty lines
+  if (chompKeep) footer = footer.replace(/^(?:[ \t]*(?:\r\n?|\n))+/, '')
+  if (footer || !chompKeep) lines.push(indentComment(footer, ''))
 }
 
-function findLastPair(node: unknown): Pair | undefined {
-  let last: Pair | undefined
-  while (isCollection(node) && !node.flow) {
+/** @returns `true` if a comment after `node` could be read as a part of its last key, which has no value */
+function endsWithOpenKey(
+  node: unknown,
+  { collectionStyle = 'any' }: ToStringOptions
+): boolean {
+  const isBlock = (node: Collection) =>
+    collectionStyle === 'any' ? !node.flow : collectionStyle === 'block'
+  while (isCollection(node) && isBlock(node)) {
     const item: unknown = node.items[node.items.length - 1]
-    last = isPair(item) ? item : undefined
-    node = last ? last.value : item
+    if (!isPair(item)) node = item
+    else if (item.value != null && !isNullInSet(item.value, node))
+      node = item.value
+    else {
+      const { key } = item
+      if (isAlias(key)) return false
+      if (isCollection(key)) return isBlock(key)
+      return isScalar(key)
+        ? isOpenScalar(key)
+        : key == null || typeof key === 'object'
+    }
   }
-  return last
+  return false
 }
+
+const isNullInSet = (value: unknown, { tag }: Collection) =>
+  tag === 'tag:yaml.org,2002:set' && isScalar(value) && value.value == null
+
+const isOpenScalar = ({ source, type, value }: Scalar) =>
+  type === 'BLOCK_FOLDED' ||
+  type === 'BLOCK_LITERAL' ||
+  (value == null && !source) ||
+  (value === '' && type === 'PLAIN') ||
+  (typeof value === 'string' && value.includes('\n'))

@@ -605,7 +605,9 @@ test('a renamed built-in tag uses its own stringifier', () => {
   const tag = schema.tags.find((t) => t.tag === 'tag:yaml.org,2002:bool') as YAML.ScalarTag;
   tag.tag = '!custom';
   try {
-    const doc = new YAML.Document(Object.assign(new YAML.Scalar('no'), { tag: '!custom' }), { schema });
+    const doc = new YAML.Document(Object.assign(new YAML.Scalar('no'), { tag: '!custom' }), {
+      schema,
+    });
     expect(doc.toString()).toBe('!custom true\n');
   } finally {
     tag.tag = 'tag:yaml.org,2002:bool';
@@ -636,7 +638,9 @@ test.each(['|+\n  x\n\n...\n', 'a: |+\n  x\n\n...\n', '- |+\n  x\n\n...\n'])(
       expect(YAML.parse(doc.toString())).toEqual(doc.toJS());
     }
     for (const start of ['\n', '\r\n', ' \n', '  \r\n\t\n']) {
-      const text = doc.toString({ commentString: (comment) => start + comment.replaceAll(/^/gm, '#') });
+      const text = doc.toString({
+        commentString: (comment) => start + comment.replaceAll(/^/gm, '#'),
+      });
       expect(YAML.parse(text)).toEqual(doc.toJS());
     }
   }
@@ -666,6 +670,25 @@ test.each(['? a:\n', '? -\n', 'x:\n  ? - a\n', '- ? a: 1\n'])(
     expect(newDoc.comment).toBe(' first\n extra');
   }
 );
+
+test.each([
+  ['? - "a"\n', { schema: 'failsafe' }, {}],
+  ['? - "a"\n', { schema: 'json' }, {}],
+  ['? &a\n', { schema: 'failsafe' }, {}],
+  ['{ ? { a: } }\n', {}, { collectionStyle: 'block' }],
+  ['? { a: }\n', {}, { collectionStyle: 'block' }],
+  ['? a:\n', {}, { collectionStyle: 'flow' }],
+] as const)('a document comment changes neither key nor value of %j with %j and %j', (source, schema, style) => {
+  const options = { ...schema, logLevel: 'silent' } as const;
+  for (const end of ['', '...\n']) {
+    const doc = YAML.parseDocument(source + end, options);
+    doc.comment = ' first\n second';
+    const newDoc = YAML.parseDocument(doc.toString(style), options);
+    expect(newDoc.errors).toEqual([]);
+    expect(newDoc.toJS()).toEqual(doc.toJS());
+    expect(newDoc.comment).toBe(doc.comment);
+  }
+});
 
 test('an empty line between comments before an end marker stays', () => {
   const source = '- a\n# first\n\n# second\n...\n';

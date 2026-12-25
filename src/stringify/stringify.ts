@@ -9,7 +9,6 @@ import {
   isScalar
 } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
-import type { Pair } from '../nodes/Pair.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
 import { hasOnlyBuiltinTests, isUnresolvedBy } from '../schema/tags.ts'
@@ -25,8 +24,6 @@ export type StringifyContext = {
   blockIndentSize?: number
   doc: Document
   forceBlockIndent?: boolean
-  /** Without a value indicator, the comment after this pair could be read as a part of its key */
-  pairBeforeComment?: Pair | undefined
   implicitKey?: boolean
   indent: string
   indentStep: string
