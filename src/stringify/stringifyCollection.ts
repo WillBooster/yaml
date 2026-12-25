@@ -143,8 +143,11 @@ function stringifyFlowCollection(
     if (comment) reqNewline = true
     let str = stringify(item, itemCtx, () => (comment = null))
     // Without any text, there would be no item
-    if (str === '' && !ctx.inStringifyKey)
-      str = (isScalar(item) ? item.value : item) === '' ? '""' : 'null'
+    if (str === '' && !ctx.inStringifyKey) {
+      const value = isScalar(item) ? item.value : item
+      // As in createNode(), a String object is a string
+      str = (value as any)?.valueOf?.() === '' ? '""' : 'null'
+    }
     reqNewline ||= lines.length > linesAtValue || str.includes('\n')
     if (i < items.length - 1) {
       str += ','
