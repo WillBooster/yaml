@@ -965,6 +965,8 @@ test('a document comment stays out of a root block scalar that a tag writes', ()
     '|\n \n',
     '|+\n \n',
     '>-\n  \n\n',
+    '\uFEFF|\na',
+    '\uFEFF|\n \n',
     '|\n \n a',
     '| # x y\na',
     '>-\na',
