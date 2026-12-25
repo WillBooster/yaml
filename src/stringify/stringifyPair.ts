@@ -89,13 +89,7 @@ export function stringifyPair(
     if (keyComment && !keyCommentDone) {
       str += lineComment(str, ctx.indent, commentString(keyComment))
     } else if (chompKeep && onChompKeep) onChompKeep()
-    // An empty value is not null in every schema
-    if (
-      ctx.textEnd &&
-      doc.schema.tags.some(
-        t => t.identify?.(null) && 'test' in t && t.test?.test('')
-      )
-    )
+    if (ctx.textEnd)
       ctx.textEnd.closer = {
         pair: str,
         // An empty key is written without `? `

@@ -197,25 +197,34 @@ function stringifyFlowCollection(
   }
 }
 
-function getNullText({
-  doc: { directives, options, schema }
-}: StringifyContext) {
-  const isNull = (tag: ScalarTag | CollectionTag | undefined, text: string) => {
-    if (!tag || tag.collection) return false
-    let hasError = false
-    try {
-      const value = tag.resolve(text, () => (hasError = true), options)
-      return !hasError && (isScalar(value) ? value.value : value) === null
-    } catch {
-      return false
-    }
-  }
-  for (const text of ['null', '~']) {
-    const tag = schema.tags.find(t => t.default === true && t.test?.test(text))
-    if (isNull(tag, text)) return text
-  }
-  const tag = schema.tags.find(t => isNull(t, ''))
+function getNullText(ctx: StringifyContext) {
+  for (const text of ['null', '~']) if (isReadAsNull(text, ctx)) return text
+  const { directives, schema } = ctx.doc
+  const tag = schema.tags.find(t => resolvesToNull(t, '', ctx))
   return directives && tag ? directives.tagString(tag.tag) : 'null'
+}
+
+/** Whether a plain scalar without a tag is null in the schema of the document. */
+export function isReadAsNull(text: string, ctx: StringifyContext): boolean {
+  const tag = ctx.doc.schema.tags.find(
+    t => t.default === true && t.test?.test(text)
+  )
+  return !!tag && resolvesToNull(tag, text, ctx)
+}
+
+function resolvesToNull(
+  tag: ScalarTag | CollectionTag,
+  text: string,
+  { doc }: StringifyContext
+) {
+  if (tag.collection) return false
+  let hasError = false
+  try {
+    const value = tag.resolve(text, () => (hasError = true), doc.options)
+    return !hasError && (isScalar(value) ? value.value : value) === null
+  } catch {
+    return false
+  }
 }
 
 function addCommentBefore(

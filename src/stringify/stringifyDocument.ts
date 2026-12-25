@@ -17,6 +17,7 @@ import {
   stringify,
   type StringifyContext
 } from './stringify.ts'
+import { isReadAsNull } from './stringifyCollection.ts'
 import {
   indentComment,
   lineComment,
@@ -157,7 +158,12 @@ export function stringifyDocument(
     end = 'open'
   // After the marker, the lines would belong to a document that follows
   const { closer } = ctx.textEnd ?? {}
-  if (end === 'open' && closer && body.endsWith(closer.pair)) {
+  if (
+    end === 'open' &&
+    closer &&
+    body.endsWith(closer.pair) &&
+    isReadAsNull('', ctx)
+  ) {
     footer ||= commentString(comment)
     if (footer.trim() && (directives === false || /[\r\n]/.test(footer))) {
       lines[lines.length - 1] =

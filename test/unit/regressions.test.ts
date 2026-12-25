@@ -1389,6 +1389,23 @@ test.each(['? - a', '? a: 1', '- ? |+\n    a\n\n', 'k:\n  ? |+\n    a\n\n', '!!s
   }
 );
 
+test('a document comment does not give a last key without a value another value', () => {
+  const blank = { tag: '!blank', default: true, test: /^$/, resolve: () => 'missing' } as const;
+  for (const options of [
+    { customTags: (tags: YAML.Tags) => [blank, ...tags] },
+    { customTags: [{ ...blank, tag: 'tag:yaml.org,2002:null', identify: (value: unknown) => value === null }] },
+    { schema: 'failsafe' },
+    { schema: 'json' },
+  ]) {
+    const doc = YAML.parseDocument('? - 1\n', options);
+    doc.comment = ' first\n last';
+    const res = YAML.parseDocument(doc.toString(), options);
+    expect(res.errors).toEqual([]);
+    expect(res.comment).toBe(doc.comment);
+    expect(res.toJS({ mapAsMap: true })).toEqual(doc.toJS({ mapAsMap: true }));
+  }
+});
+
 test('the properties of an empty key are not those of its mapping', () => {
   const options = { mapAsMap: true };
   expect(YAML.parse('a:\n  !!str : 1\n', options)).toEqual(new Map([['a', new Map([['', 1]])]]));
