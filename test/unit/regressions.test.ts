@@ -890,6 +890,46 @@ test('a string stays a string if a formatter changes the tests of the schema', (
   expect(YAML.parseDocument(text, { schema: doc.schema }).toJS()).toBe('enabled');
 });
 
+test.each(['|+ # heading\n\n', '| # heading\n  a\n', '> # heading\n  a\n', '>- # heading\n'])(
+  'a comment that a formatter adds to the document stays out of the scalar %j',
+  (body) => {
+    const doc = YAML.parseDocument(`${body}...\n`);
+    const text = doc.toString({
+      commentString: (comment) => {
+        if (comment === ' heading') doc.comment = ' first\n last';
+        return comment.replaceAll(/^/gm, '#');
+      },
+    });
+    const newDoc = YAML.parseDocument(text);
+    expect(newDoc.comment).toBe(' first\n last');
+    expect(newDoc.toJS()).toBe(doc.toJS());
+  }
+);
+
+test.each([1, 2, 3, 4, 9, 12])(
+  'a raw object that becomes a string is a readable key with an indent of %d',
+  (indent) => {
+    const text = ' padded\ntext';
+    // oxlint-disable-next-line unicorn/new-for-builtins -- boxed strings are the tested input
+    for (const key of [new String(text), { toJSON: () => text }]) {
+      for (const value of [1, undefined]) {
+        const doc = new YAML.Document({});
+        doc.add(new YAML.Pair(key, value));
+        const newDoc = YAML.parseDocument(doc.toString({ indent }));
+        expect(newDoc.errors).toEqual([]);
+        expect(Object.keys(newDoc.toJS() as object)).toEqual([text]);
+      }
+    }
+  }
+);
+
+test.each([1, 2, 3, 4, 9, 12])('a padded string after a collection key is readable with an indent of %d', (indent) => {
+  const doc = new YAML.Document(new Map([[['a'], ' padded\ntext']]));
+  const newDoc = YAML.parseDocument(doc.toString({ indent }));
+  expect(newDoc.errors).toEqual([]);
+  expect(newDoc.toJS({ mapAsMap: true })).toEqual(new Map([[['a'], ' padded\ntext']]));
+});
+
 test('a formatter may remove the comment that it formats', () => {
   const doc = YAML.parseDocument('a: 1\n... # x\n');
   const text = doc.toString({

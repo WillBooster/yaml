@@ -42,12 +42,14 @@ export function stringifyPair(
     explicitKey && !ctx.inFlow ? indent + '  ' : indent + indentStep
   const isKeyCollection =
     isCollection(key) || (!isNode(key) && !!key && typeof key === 'object')
+  // A raw object may become a scalar, so this must fit any kind of key
+  const keyIndent = isKeyCollection ? collectionIndent() : indent + indentStep
   ctx = {
     ...ctx,
     allNullValues: false,
-    blockIndentSize: indentStep.length,
+    blockIndentSize: keyIndent.length - indent.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
-    indent: isKeyCollection ? collectionIndent() : indent + indentStep
+    indent: keyIndent
   }
   let keyCommentDone = false
   let chompKeep = false
@@ -107,6 +109,7 @@ export function stringifyPair(
     if (value && typeof value === 'object') value = doc.createNode(value)
   }
   ctx.implicitKey = false
+  ctx.blockIndentSize = indentStep.length
   ctx.indent = isCollection(value) ? collectionIndent() : indent + indentStep
   if (!explicitKey && !keyComment && isScalar(value))
     ctx.indentAtStart = str.length + 1

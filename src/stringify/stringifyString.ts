@@ -203,17 +203,27 @@ function blockString(
   }
 
   const startWithSpace = /^\n* /.test(value)
+  // The indicator is a single digit
+  if (startWithSpace && ctx.indent && (ctx.blockIndentSize ?? 2) > 9)
+    return quotedString(value, ctx)
+  let headerComment = ''
+  if (comment) {
+    headerComment = ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+    if (onComment) onComment()
+  }
+  // Set in documents only, whose comment the formatter may have added just now
+  const forceIndent =
+    ctx.forceBlockIndent ||
+    (ctx.forceBlockIndent === false && !!ctx.doc.comment)
   const indent =
     ctx.indent ||
-    (ctx.forceBlockIndent || containsDocumentMarker(value)
+    (forceIndent || containsDocumentMarker(value)
       ? '  '
       : startWithSpace
         ? ' '
         : '')
   // At the root, the indicator is relative to a parent indent of 0
   const indentSize = ctx.indent ? (ctx.blockIndentSize ?? 2) : indent.length
-  // The indicator is a single digit
-  if (startWithSpace && indentSize > 9) return quotedString(value, ctx)
   const literal =
     blockQuote === 'literal'
       ? true
@@ -225,14 +235,9 @@ function blockString(
   // Without an indicator, a comment after a document of only line breaks would
   // be its content
   const needsIndicator =
-    startWithSpace ||
-    (ctx.forceBlockIndent && !ctx.indent && /^\n*$/.test(value))
+    startWithSpace || (forceIndent && !ctx.indent && /^\n*$/.test(value))
   if (!value) {
-    let header = needsIndicator ? String(indentSize) : ''
-    if (comment) {
-      header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
-      if (onComment) onComment()
-    }
+    const header = (needsIndicator ? indentSize : '') + headerComment
     return `${literal ? '|' : '>'}${header}\n`
   }
 
@@ -277,11 +282,7 @@ function blockString(
   }
 
   // Leading | or > is added later
-  let header = (needsIndicator ? indentSize : '') + chomp
-  if (comment) {
-    header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
-    if (onComment) onComment()
-  }
+  const header = (needsIndicator ? indentSize : '') + chomp + headerComment
 
   if (!literal) {
     // A line break is folded unless a line on either side of it is more-indented
