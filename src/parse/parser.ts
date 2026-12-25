@@ -456,11 +456,27 @@ export class Parser {
       !this.isMoved(it.start) &&
       includesToken(it.start, 'seq-item-ind')
     const list = isSeqItem ? it.start : it.sep
-    if (!list) return
+    if (!list || this.endsExplicitKey()) return
     let start = splitAtComment(list, top.indent)
     if (!start && (!onlyComment || list.some(isRootComment)))
       start = splitAtEmptyLine(list, indent)
     if (start) top.items.push({ start })
+  }
+
+  /**
+   * Keys that are collections include their comments in their names as object
+   * properties, so these must stay in the key when its value starts.
+   */
+  private endsExplicitKey() {
+    if (this.type !== 'map-value-ind') return false
+    for (let i = this.stack.length - 1; i >= 0; --i) {
+      const token = this.stack[i]
+      if (token.type === 'block-map' && token.indent <= this.indent) {
+        const it = token.items[token.items.length - 1]
+        return it.explicitKey === true && !it.sep
+      }
+    }
+    return false
   }
 
   /** The space and comments that `pop()` last moved to a parent, maybe the first of many for this token */

@@ -570,6 +570,14 @@ test('a custom tag that replaces a built-in one stringifies the strings that it 
 });
 
 test.each([
+  ['?\n  - option:\n # setting\n: on\n"[ { option: } ]": literal\n', ['on', 'literal']],
+  ['?\n  -\n # note\n: on\n"[  ]": literal\n', ['on', 'literal']],
+  ['? a:\n # note\n: on\n"{ a: }": literal\n', ['on', 'literal']],
+])('a comment in a collection key distinguishes it from a string key in %j', (source, values) => {
+  expect(Object.values(YAML.parse(source, { logLevel: 'silent' }) as object)).toEqual(values);
+});
+
+test.each([
   ['sequences', '- ', '\n- b\n'],
   ['explicit keys', '? ', '\n? b\n'],
   ['flow sequences', '[', '\n--- b\n'],
