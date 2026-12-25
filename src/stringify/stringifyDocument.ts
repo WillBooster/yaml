@@ -33,6 +33,10 @@ import {
  * - `block scalar`: as in `open` without an empty line before it
  * - `empty`: the text has no node
  */
+/** Matches the first line of an item of a block collection. */
+const ITEM =
+  /^(?:[-?:](?:\s|$)|(?:[!&]\S*\s+)*(?:"(?:[^"\\]|\\.)*"\s*|'(?:[^']|'')*'\s*|[^"'|>].*?):(?:\s|$))/
+
 type TextEnd =
   'closed' | 'open' | 'open scalar' | 'kept scalar' | 'block scalar' | 'empty'
 
@@ -86,17 +90,6 @@ export function stringifyDocument(
   }
   // top-level block scalars need to be indented if followed by a comment
   ctx.forceBlockIndent = !!comment
-  // Comments are not always formatted in the order in which they are written
-  const formatted: string[] = []
-  if (comment && commentString !== stringifyComment)
-    ctx.options = {
-      ...ctx.options,
-      commentString: str => {
-        const cs = commentString(str)
-        formatted.push(cs)
-        return cs
-      }
-    }
   let body = stringify(
     contents,
     ctx,
@@ -157,9 +150,7 @@ export function stringifyDocument(
     // Neither does a node with a comment, which a formatter may write into it
     else if (
       end === 'closed' &&
-      (formatted.length > 0 || /\s$/.test(last)) &&
-      hasKeptScalar(last) &&
-      (/\s$/.test(last) || formatted.some(cs => endsWithComment(last, cs)))
+      (commentString !== stringifyComment || /\s$/.test(last))
     )
       chompKeep ||= endsInKeptScalar(last)
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
@@ -225,18 +216,11 @@ function endsWithScalar(text: string, scalar: string): boolean {
   return !comment || endsInKeptScalar(scalar + comment)
 }
 
-function endsWithComment(text: string, comment: string): boolean {
-  const lines = comment.trim().split(/[\r\n]/)
-  const lastLine = lines[lines.length - 1]
-  return !!lastLine && text.endsWith(lastLine)
-}
-
-/** A quick check that never misses a scalar, but may take other text for one. */
-const hasKeptScalar = (text: string) =>
-  /(?:^|\s)[|>][1-9]?\+[1-9]?(?:\s|$)/.test(text)
-
 function endsInKeptScalar(text: string): boolean {
-  const lexemes = [...new Lexer().lex(text + '\n')]
+  const lastNode = getLastNode(text)
+  // Without the header of such a scalar, there is no need for the lexer
+  if (!/(?:^|\s)[|>][1-9]?\+[1-9]?(?:\s|$)/.test(lastNode)) return false
+  const lexemes = [...new Lexer().lex(lastNode + '\n')]
   if (lexemes[lexemes.length - 2] !== SCALAR) return false
   // No lexeme between the header and the contents starts like a header
   let i = lexemes.length - 3
@@ -249,11 +233,56 @@ function endsWithOpenComment(text: string): boolean {
   const trimmed = text.trimEnd()
   const lastLine = trimmed.slice(trimmed.lastIndexOf('\n') + 1)
   if (!/^[ \t]*#/.test(lastLine)) return false
-  const doc = parseDocument(text + '\n\n#')
+  const doc = parseDocument(getLastNode(text) + '\n\n#')
   return (
     (doc?.value?.type === 'block-map' || doc?.value?.type === 'block-seq') &&
     !doc.end?.some(({ type }) => type === 'comment')
   )
+}
+
+/**
+ * Leaves out the lines that cannot decide how a written document ends: Only the
+ * last node and the first lines of its parents can.
+ */
+function getLastNode(text: string): string {
+  // The contents of a root block scalar may be unindented
+  if (text.includes('\r') || /^(?:--- )?(?:[!&]\S*\s+)*[|>]/.test(text))
+    return text
+  const lines: string[] = []
+  let minIndent = Infinity
+  let end = text.length
+  while (minIndent > 0 && end >= 0) {
+    const start = end > 0 ? text.lastIndexOf('\n', end - 1) + 1 : 0
+    let first = start
+    while (text[first] === ' ') first++
+    const char = first < end ? text[first] : ''
+    // The line that starts a flow collection may be indented like its end
+    if (char === ']' || char === '}') return text
+    if (!char || char === '#' || char === '\t') {
+      // Such a line may be the first one of a block scalar and set its indent
+      if (minIndent === Infinity || (char === '#' && first - start < minIndent))
+        lines.push(text.slice(start, end))
+    } else {
+      const indent = first - start
+      if (indent < minIndent)
+        lines.push(getFirstLineOfParent(text.slice(start, end), minIndent))
+      // The contents of a scalar may be indented like its first line
+      else if (indent === minIndent && !ITEM.test(text.slice(first, end)))
+        lines.push(text.slice(start, end))
+      // The key of an explicit value is indented like the value
+      minIndent = Math.min(minIndent, char === ':' ? indent + 1 : indent)
+    }
+    end = start - 1
+  }
+  return lines.reverse().join('\n')
+}
+
+/** Leaves out another child, of which the next lines would be missing. */
+function getFirstLineOfParent(line: string, childIndent: number): string {
+  const indicators = line.slice(0, childIndent)
+  const child = line.slice(childIndent)
+  if (/[^ ?:-]/.test(indicators) || !ITEM.test(child)) return line
+  return indicators + (/^(?:[!&]\S*\s+)*/.exec(child)?.[0] ?? '')
 }
 
 function parseDocument(source: string): CSTDocument | undefined {
