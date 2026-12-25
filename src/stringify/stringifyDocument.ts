@@ -87,26 +87,28 @@ export function stringifyDocument(
     lines.push(stringify(doc.contents, ctx))
   }
   const hasMarker = !!doc.directives?.docEnd
-  const footer = hasMarker && doc.comment ? commentString(doc.comment) : ''
+  // Formatting may change the document
+  const { comment } = doc
+  const footer = hasMarker && comment ? commentString(comment) : ''
   if (hasMarker && !/[\r\n]/.test(footer)) {
     lines.push(footer ? `... ${footer}` : '...')
     return lines.join('\n') + '\n'
   }
-  if (!doc.comment) return lines.join('\n') + '\n'
+  if (!comment) return lines.join('\n') + '\n'
 
   const end = getTextEnd(doc, body, ctx.textEnd?.key)
   if (end === 'open') {
-    const comment = footer || commentString(doc.comment)
-    if (/[\r\n]/.test(comment)) lines.push('...', indentComment(comment, ''))
-    else lines.push(comment ? `... ${comment}` : '...')
+    const text = footer || commentString(comment)
+    if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
+    else lines.push(text ? `... ${text}` : '...')
   } else if (hasMarker) {
     // After the marker, the lines would belong to the next document
     if (end === 'block scalar') lines.push('')
     pushFooter(lines, footer, chompKeep)
     lines.push('...')
   } else {
-    const comment = chompKeep ? doc.comment.replace(/^\n+/, '') : doc.comment
-    if (comment) {
+    const source = chompKeep ? comment.replace(/^\n+/, '') : comment
+    if (source) {
       const last = lines[lines.length - 1]
       // The comment of an empty node may end with an empty line
       if (
@@ -115,7 +117,7 @@ export function stringifyDocument(
         (!last.endsWith('\n') || end === 'block scalar')
       )
         lines.push('')
-      pushFooter(lines, commentString(comment), chompKeep)
+      pushFooter(lines, commentString(source), chompKeep)
     }
   }
   return lines.join('\n') + '\n'

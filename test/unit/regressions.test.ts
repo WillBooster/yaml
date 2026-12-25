@@ -862,6 +862,17 @@ test.each(['a: x', '- x', '[ x ]', '? x', '"x"'])(
   }
 );
 
+test('a formatter may remove the comment that it formats', () => {
+  const doc = YAML.parseDocument('a: 1\n... # x\n');
+  const text = doc.toString({
+    commentString: (comment) => {
+      doc.comment = '';
+      return `#${comment}\n# y`;
+    },
+  });
+  expect(text).toBe('a: 1\n# x\n# y\n...\n');
+});
+
 test('an empty line between comments before an end marker stays', () => {
   const source = '- a\n# first\n\n# second\n...\n';
   expect(YAML.parseDocument(source).toString()).toBe(source);
