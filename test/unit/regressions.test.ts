@@ -1358,6 +1358,32 @@ test.each(['? - a\n', 'x:\n  ? - a\n', '- |+\n  a\n\n', 'a:\n'])(
   }
 );
 
+test.each(['k', ':k', '-k', '?k', '- k', ': k', '"k', 'a,"'])(
+  'a document comment after a scalar with the key %j',
+  (key) => {
+    for (const value of ['a\nb\n\n', '- z\nk: 1\n', '', 'x']) {
+      for (const contents of [{ [key]: value }, { a: { [key]: value } }, [{ b: 1, [key]: value }]]) {
+        const doc = new YAML.Document(contents);
+        assert(YAML.isCollection(doc.contents));
+        for (const [inner, indent] of [
+          [undefined, 1],
+          [undefined, 2],
+          [' inner', 1],
+          [' inner', 2],
+        ] as const) {
+          doc.contents.comment = inner;
+          doc.comment = ' first\n last';
+          const text = doc.toString({ indent });
+          expect(text).not.toContain('...');
+          expect(YAML.parse(text)).toEqual(contents);
+          // White space as the comment of a node would be a part of a scalar that ends the contents
+          if (!inner) expect(YAML.parse(doc.toString({ indent, commentString: () => ' ' }))).toEqual(contents);
+        }
+      }
+    }
+  }
+);
+
 test('the default for directives of a document applies to its markers', () => {
   const options = { toStringDefaults: { directives: false }, logLevel: 'silent' } as const;
   for (const source of ['? - a\n', 'k:\n  ? - a\n', '---\na: 1\n']) {

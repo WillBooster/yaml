@@ -42,13 +42,13 @@ type TextEnd =
 const ITEM =
   /^(?:[-?:](?:[ \t\r\n]|$)|(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\[^\r\n])*"[ \t\r\n]*|'(?:[^']|'')*'[ \t\r\n]*|[^"'|>][^\r\n]*?):(?:[ \t\r\n]|$))/
 
-/** Matches a line with a flow collection that ends in it. */
-const FLOW_LINE =
-  /^( *(?:[-?:] +)*(?:(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*'|[^ \t\r\n"'|>[{:#](?:[^:#]|:(?=[^ \t\r\n]))*): +)?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*)[[{][^#]*[\]}]( +#[^\r\n]*)?$/
+/** Matches what comes before the flow collection in a line. */
+const FLOW_START =
+  /^ *(?:[-?:] +)*(?:(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*'|(?:[^ \t\r\n"'|>[{:#]|:(?=[^ \t\r\n]))(?:[^: \t\r\n]|:(?=[^ \t\r\n])|[ \t]+(?![ \t#]))*): +)?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?=[[{])/
 
-/** Matches a quoted scalar, but not quotes within a plain one. */
+/** Matches a quoted scalar in a flow collection, but not quotes within a plain one. */
 const QUOTED =
-  /((?:^[ ?:-]*|[[{,] *(?:\? +)?|: +)(?:[!&][^ \t\r\n]* +)*)(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*')/g
+  /((?:[[{,] *(?:\? +)?|: +)(?:[!&][^ \t\r\n]* +)*)(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*')/g
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -295,7 +295,7 @@ function getLastNode(text: string): string {
         )
         minIndent = indent
         // The key of an explicit value, or the start of a flow collection
-        isEndOfNode = char === ':' || isFlowEnd
+        isEndOfNode = isFlowEnd || /^:(?:[ \t]|$)/.test(line.slice(indent))
       } else if (
         // The contents of a scalar may be indented like its first line
         indent === minIndent &&
@@ -310,20 +310,24 @@ function getLastNode(text: string): string {
 }
 
 function leaveOutFlowItems(line: string): string {
+  const start = FLOW_START.exec(line)?.[0]
+  if (start === undefined) return line
+  let flow = line.slice(start.length)
   // A number sign in quotes or after another character starts no comment
-  const plain = line.includes('#')
-    ? line.replace(QUOTED, '$1""').replace(/([^ \t#])#+/g, '$1')
-    : line
-  return FLOW_LINE.test(plain) ? plain.replace(FLOW_LINE, '$1[]$2') : line
+  if (flow.includes('#'))
+    flow = flow.replace(QUOTED, '$1""').replace(/([^ \t#])#+/g, '$1')
+  const end = /^[^#]*[\]}]( +#[^\r\n]*)?$/.exec(flow)
+  return end ? `${start}[]${end[1] ?? ''}` : line
 }
 
 /** Leaves out another child, of which the next lines would be missing. */
 function getFirstLineOfParent(line: string, childIndent: number): string {
-  const indicators = line.slice(0, childIndent)
+  const indicators = /^ *(?:[-?:](?:[ \t]+|$))*/.exec(line)?.[0] ?? ''
   // With an indent of one, a scalar starts one column after its next lines
   const child = line.slice(childIndent).replace(/^[ \t]+/, '')
-  if (/[^ ?:-]/.test(indicators) || !ITEM.test(child)) return line
-  return indicators + (/^(?:[!&][^ \t\r\n]*[ \t\r\n]+)*/.exec(child)?.[0] ?? '')
+  if (indicators.length < childIndent || !ITEM.test(child)) return line
+  const props = /^(?:[!&][^ \t\r\n]*[ \t\r\n]+)*/.exec(child)?.[0] ?? ''
+  return line.slice(0, childIndent) + props
 }
 
 function parseDocument(source: string): CSTDocument | undefined {
