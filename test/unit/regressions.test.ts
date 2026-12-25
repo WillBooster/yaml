@@ -876,6 +876,20 @@ test.each(['? - a\n', '? |+\n  a\n\n'])(
   }
 );
 
+test('a string stays a string if a custom tag changes the tests of the schema', () => {
+  const tag: YAML.ScalarTag = {
+    tag: '!configure',
+    resolve: (value) => value,
+    stringify: (_, { doc: { schema } }) => {
+      const index = schema.tags.findIndex((schemaTag) => schemaTag.tag === 'tag:yaml.org,2002:bool');
+      schema.tags[index] = { ...(schema.tags[index] as YAML.ScalarTag), test: /^enabled$/, resolve: () => true };
+      return 'x';
+    },
+  };
+  const doc = YAML.parseDocument('- !configure x\n- enabled\n', { customTags: [tag] });
+  expect(YAML.parseDocument(doc.toString(), { schema: doc.schema }).toJS()).toEqual(['x', 'enabled']);
+});
+
 test('a string stays a string if a formatter changes the tests of the schema', () => {
   const doc = new YAML.Document('enabled');
   doc.commentBefore = ' x';

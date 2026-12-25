@@ -55,9 +55,25 @@ const builtinTests = new Set(
   [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
 )
 
-/** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
+// Any other code that writes nodes may change the tags of the schema
+const builtinWriters = new Set<unknown>(
+  [undefined, ...core, ...yaml11, merge].flatMap(tag => [
+    tag?.stringify,
+    tag?.nodeClass
+  ])
+)
+
+/**
+ * @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags`,
+ *   also after any of them has written a node
+ */
 export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
-  tags.every(tag => !tag.default || !tag.test || builtinTests.has(tag.test))
+  tags.every(
+    tag =>
+      (!tag.default || !tag.test || builtinTests.has(tag.test)) &&
+      builtinWriters.has(tag.stringify) &&
+      builtinWriters.has(tag.nodeClass)
+  )
 
 /**
  * A single check to avoid testing most strings with each of the tags.
