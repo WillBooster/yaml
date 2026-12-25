@@ -300,10 +300,17 @@ function getLastNode(text: string): string {
     }
     end = start - 1
   }
-  return lines
-    .reverse()
-    .map(line => line.replace(FLOW_LINE, '$1[]$2'))
-    .join('\n')
+  return lines.reverse().map(leaveOutFlowItems).join('\n')
+}
+
+function leaveOutFlowItems(line: string): string {
+  // A number sign in quotes or after another character starts no comment
+  const plain = line.includes('#')
+    ? line
+        .replace(/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'/g, '""')
+        .replace(/([^\s#])#+/g, '$1')
+    : line
+  return FLOW_LINE.test(plain) ? plain.replace(FLOW_LINE, '$1[]$2') : line
 }
 
 /** Leaves out another child, of which the next lines would be missing. */
