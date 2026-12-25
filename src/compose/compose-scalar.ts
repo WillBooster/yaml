@@ -119,12 +119,16 @@ function findScalarTagByName(
 }
 
 function findScalarTagByTest(
-  { atKey, directives, onlyBuiltinTests, schema }: ComposeContext,
+  { atKey, directives, hasOnlyBuiltinTests, schema }: ComposeContext,
   value: string,
   token: FlowScalar,
   onError: ComposeErrorHandler
 ) {
-  if (!schema.compat && onlyBuiltinTests && !mayMatchBuiltinTag(value))
+  if (
+    !schema.compat &&
+    !mayMatchBuiltinTag(value) &&
+    hasOnlyBuiltinTests(schema.tags)
+  )
     return schema[SCALAR]
 
   const tag =

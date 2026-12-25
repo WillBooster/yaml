@@ -55,25 +55,29 @@ const builtinTests = new Set(
   [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
 )
 
-// Any other code that writes nodes may change the tags of the schema
-const builtinWriters = new Set<unknown>(
-  [undefined, ...core, ...yaml11, merge].flatMap(tag => [
-    tag?.stringify,
-    tag?.nodeClass
-  ])
-)
+const getTest = (tag: CollectionTag | ScalarTag) => tag.default && tag.test
 
 /**
- * @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags`,
- *   also after any of them has written a node
+ * Custom code that takes part in writing a document may change the tags of its
+ * schema at any time, so the result is reused only for unchanged ones.
+ *
+ * @returns A function that returns `true` if `mayMatchBuiltinTag()` covers the
+ *   tests of all `tags`
  */
-export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
-  tags.every(
-    tag =>
-      (!tag.default || !tag.test || builtinTests.has(tag.test)) &&
-      builtinWriters.has(tag.stringify) &&
-      builtinWriters.has(tag.nodeClass)
-  )
+export function createBuiltinTestsCheck() {
+  let tests: Array<ReturnType<typeof getTest>> = []
+  let result = true
+  return (tags: Array<CollectionTag | ScalarTag>) => {
+    let isUnchanged = tags.length === tests.length
+    for (let i = 0; isUnchanged && i < tests.length; ++i)
+      isUnchanged = getTest(tags[i]) === tests[i]
+    if (!isUnchanged) {
+      tests = tags.map(getTest)
+      result = tests.every(test => !test || builtinTests.has(test))
+    }
+    return result
+  }
+}
 
 /**
  * A single check to avoid testing most strings with each of the tags.

@@ -159,7 +159,9 @@ function getTextEnd(
  *   With a property, a comment, or white space at its start, always `false`.
  */
 const isClosedScalar = (body: string) =>
-  /^(?:[^ \t\r\n#&!|>]|[|>](?:[-+]?[1-9]|[^\r\n]*[\r\n]+ ))/.test(body)
+  /^(?:[^ \t\r\n#&!|>]|[|>](?:[-+]?[1-9]|[^\r\n]*[\r\n][ \r\n]* [^ \r\n]))/.test(
+    body
+  )
 
 function getBlockScalarHeader({ props }: BlockScalar): string {
   const header = props.find(prop => prop.type === 'block-scalar-header')

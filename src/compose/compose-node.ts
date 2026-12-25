@@ -5,6 +5,7 @@ import type { ParsedNode } from '../nodes/Node.ts'
 import type { ParseOptions } from '../options.ts'
 import type { FlowScalar, SourceToken, Token } from '../parse/cst.ts'
 import type { Schema } from '../schema/Schema.ts'
+import type { createBuiltinTestsCheck } from '../schema/tags.ts'
 import { composeCollection } from './compose-collection.ts'
 import { composeScalar } from './compose-scalar.ts'
 import type { ComposeErrorHandler } from './composer.ts'
@@ -21,7 +22,7 @@ export interface ComposeContext {
    */
   inKey: boolean
   /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
-  onlyBuiltinTests: boolean
+  hasOnlyBuiltinTests: ReturnType<typeof createBuiltinTestsCheck>
   options: Readonly<Required<Omit<ParseOptions, 'lineCounter'>>>
   schema: Readonly<Schema>
 }

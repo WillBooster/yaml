@@ -9,7 +9,7 @@ import type {
 } from '../options.ts'
 import type { SourceToken } from '../parse/cst.ts'
 import type * as CST from '../parse/cst.ts'
-import { hasOnlyBuiltinTests } from '../schema/tags.ts'
+import { createBuiltinTestsCheck } from '../schema/tags.ts'
 import {
   type ComposeContext,
   composeEmptyNode,
@@ -36,7 +36,7 @@ export function composeDoc<
     inKey: false,
     atRoot: true,
     directives: doc.directives,
-    onlyBuiltinTests: hasOnlyBuiltinTests(doc.schema.tags),
+    hasOnlyBuiltinTests: createBuiltinTestsCheck(),
     options: doc.options,
     schema: doc.schema
   }

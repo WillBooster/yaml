@@ -11,7 +11,7 @@ import {
 import type { Node } from '../nodes/Node.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
-import { hasOnlyBuiltinTests, isUnresolvedBy } from '../schema/tags.ts'
+import { createBuiltinTestsCheck, isUnresolvedBy } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
@@ -39,7 +39,7 @@ export type StringifyContext = {
   emptyNode?: Node
   flowCollectionPadding: string
   /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
-  onlyBuiltinTests?: boolean
+  hasOnlyBuiltinTests?: () => boolean
   options: Readonly<
     Required<Omit<ToStringOptions, 'collectionStyle' | 'indent'>>
   >
@@ -75,6 +75,8 @@ export function createStringifyContext(
     options
   )
 
+  const checkTags = createBuiltinTestsCheck()
+  const checkCompat = createBuiltinTestsCheck()
   let inFlow: boolean | null
   switch (opt.collectionStyle) {
     case 'block':
@@ -94,11 +96,10 @@ export function createStringifyContext(
     indent: '',
     indentStep: typeof opt.indent === 'number' ? ' '.repeat(opt.indent) : '  ',
     inFlow,
-    // A custom formatter may change the tags of the schema at any time
-    onlyBuiltinTests:
-      opt.commentString === stringifyComment &&
-      hasOnlyBuiltinTests(doc.schema.tags) &&
-      (!doc.schema.compat || hasOnlyBuiltinTests(doc.schema.compat)),
+    hasOnlyBuiltinTests: () => {
+      const { compat, tags } = doc.schema
+      return checkTags(tags) && (!compat || checkCompat(compat))
+    },
     options: opt
   }
 }

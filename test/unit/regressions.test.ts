@@ -890,6 +890,21 @@ test('a string stays a string if a custom tag changes the tests of the schema', 
   expect(YAML.parseDocument(doc.toString(), { schema: doc.schema }).toJS()).toEqual(['x', 'enabled']);
 });
 
+test('a string stays a string if a raw value changes the tests of the schema', () => {
+  const doc = new YAML.Document({});
+  const toJSON = (): string => {
+    const { tags } = doc.schema;
+    const index = tags.findIndex((tag) => tag.tag === 'tag:yaml.org,2002:bool');
+    tags[index] = { ...(tags[index] as YAML.ScalarTag), test: /^enabled$/, resolve: () => true };
+    return 'x';
+  };
+  doc.add(new YAML.Pair('a', 'enabled'));
+  doc.add(new YAML.Pair('b', { toJSON }));
+  doc.add(new YAML.Pair('c', 'enabled'));
+  const newDoc = YAML.parseDocument(doc.toString(), { schema: doc.schema });
+  expect((newDoc.toJS() as { c: unknown }).c).toBe('enabled');
+});
+
 test('a string stays a string if a formatter changes the tests of the schema', () => {
   const doc = new YAML.Document('enabled');
   doc.commentBefore = ' x';
@@ -945,7 +960,22 @@ test.each([1, 2, 3, 4, 9, 12])('a padded string after a collection key is readab
 });
 
 test('a document comment stays out of a root block scalar that a tag writes', () => {
-  const texts = ['| # x\na', '>-\na', '|+\na\n\n', '|\n\na', '|+\n\n', '# x\n|\na', '|\n a', '|2\n  a', '>+1\n\n a\n'];
+  const texts = [
+    '| # x\na',
+    '|\n \n',
+    '|+\n \n',
+    '>-\n  \n\n',
+    '|\n \n a',
+    '| # x y\na',
+    '>-\na',
+    '|+\na\n\n',
+    '|\n\na',
+    '|+\n\n',
+    '# x\n|\na',
+    '|\n a',
+    '|2\n  a',
+    '>+1\n\n a\n',
+  ];
   for (const text of texts) {
     for (const tagName of ['!a', 'tag:yaml.org,2002:str']) {
       for (const end of ['', '...\n']) {
