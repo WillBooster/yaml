@@ -876,6 +876,20 @@ test.each(['? - a\n', '? |+\n  a\n\n'])(
   }
 );
 
+test('a string stays a string if a formatter changes the tests of the schema', () => {
+  const doc = new YAML.Document('enabled');
+  doc.commentBefore = ' x';
+  const { tags } = doc.schema;
+  const index = tags.findIndex((tag) => tag.tag === 'tag:yaml.org,2002:bool');
+  const text = doc.toString({
+    commentString: (comment) => {
+      tags[index] = { ...(tags[index] as YAML.ScalarTag), test: /^enabled$/, resolve: () => true };
+      return `#${comment}`;
+    },
+  });
+  expect(YAML.parseDocument(text, { schema: doc.schema }).toJS()).toBe('enabled');
+});
+
 test('a formatter may remove the comment that it formats', () => {
   const doc = YAML.parseDocument('a: 1\n... # x\n');
   const text = doc.toString({

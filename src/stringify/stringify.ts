@@ -94,7 +94,9 @@ export function createStringifyContext(
     indent: '',
     indentStep: typeof opt.indent === 'number' ? ' '.repeat(opt.indent) : '  ',
     inFlow,
+    // A custom formatter may change the tags of the schema at any time
     onlyBuiltinTests:
+      opt.commentString === stringifyComment &&
       hasOnlyBuiltinTests(doc.schema.tags) &&
       (!doc.schema.compat || hasOnlyBuiltinTests(doc.schema.compat)),
     options: opt
