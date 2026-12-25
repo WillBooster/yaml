@@ -133,6 +133,9 @@ export function stringifyDocument(
     // Custom code may not tell that its text ends with such a scalar
     if (end === 'kept scalar' && endSource)
       chompKeep ||= endsWithScalar(last, endSource)
+    // Neither does a node whose comment is written as nothing but white space
+    else if (end === 'closed' && /[\n ]$/.test(last))
+      chompKeep ||= endsInScalar(last)
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
       if (!chompKeep) last = trimEndOfComment(last)
@@ -197,7 +200,7 @@ function endsWithScalar(text: string, scalar: string): boolean {
 }
 
 function endsInScalar(text: string): boolean {
-  const lexemes = [...new Lexer().lex(text)]
+  const lexemes = [...new Lexer().lex(text + '\n')]
   return lexemes[lexemes.length - 2] === SCALAR
 }
 
@@ -228,9 +231,7 @@ function trimEndOfComment(text: string): string {
   while (text[end - 1] === '\n') end--
   if (text.length - end < 2) return text
   const lastLine = text.slice(text.lastIndexOf('\n', end - 1) + 1, end)
-  return lastLine.includes('#') && !endsInScalar(text)
-    ? text.slice(0, end + 1)
-    : text
+  return lastLine.includes('#') ? text.slice(0, end + 1) : text
 }
 
 function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
