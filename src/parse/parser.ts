@@ -756,12 +756,15 @@ export class Parser {
       // For empty nodes, assign newline-separated not indented empty tokens to following node
       let start: SourceToken[] = []
       if (atNextItem && it.sep && !it.value) {
-        start =
-          (this.isInExplicitKey()
-            ? null
-            : splitAtComment(it.sep, map.indent)) ??
-          splitAtEmptyLine(it.sep, map.indent) ??
-          []
+        if (this.isInExplicitKey()) {
+          // Where line breaks are is a part of the name of the key, too
+          const [, second] = findTrailingNewlines(it.sep, map.indent)
+          if (second !== undefined) start = it.sep.splice(second)
+        } else
+          start =
+            splitAtComment(it.sep, map.indent) ??
+            splitAtEmptyLine(it.sep, map.indent) ??
+            []
       }
 
       switch (this.type) {

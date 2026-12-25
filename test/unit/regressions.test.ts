@@ -607,6 +607,11 @@ test.each([
   expect(Object.keys(YAML.parse(source, { logLevel: 'silent' }) as object)).toHaveLength(2);
 });
 
+test('the name of a collection key has the comments and line breaks between its items', () => {
+  const value = YAML.parse('? a:\n  # c\n  b: 1\n: x\n', { logLevel: 'silent' }) as object;
+  expect(Object.keys(value)).toEqual(['{\n  a:, # c\n\n  b: 1\n}']);
+});
+
 test.each(['  -\n  # c\n', '  a:\n  # c\n', '  - a:\n  # c\n', '  -\n  # c\n...\n'])(
   'the comment at the end of the indented document %j stays where it is',
   (source) => {
