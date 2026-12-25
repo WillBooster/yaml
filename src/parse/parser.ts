@@ -330,6 +330,10 @@ export class Parser {
           if (this.atNewLine && source[0] === ' ') this.indent += source.length
           break
         case 'explicit-key-ind':
+          if (!this.isInExplicitKey())
+            this.explicitKeyDepth = this.stack.length - 1
+          if (this.atNewLine) this.indent += source.length
+          break
         case 'map-value-ind':
         case 'seq-item-ind':
           if (this.atNewLine) this.indent += source.length
@@ -456,27 +460,32 @@ export class Parser {
       !this.isMoved(it.start) &&
       includesToken(it.start, 'seq-item-ind')
     const list = isSeqItem ? it.start : it.sep
-    if (!list || this.endsExplicitKey()) return
-    let start = splitAtComment(list, top.indent)
+    if (!list || this.isInExplicitKey()) return
+    // At the end of a document, comments with the indent of its contents or
+    // more are never moved out of these
+    const root = this.stack[1] as BlockMap | BlockSequence
+    const maxIndent =
+      root.indent > 0 && (onlyComment || this.type === 'doc-start')
+        ? Math.min(top.indent, root.indent - 1)
+        : top.indent
+    let start = splitAtComment(list, maxIndent)
     if (!start && (!onlyComment || list.some(isRootComment)))
       start = splitAtEmptyLine(list, indent)
     if (start) top.items.push({ start })
   }
 
+  /** The position in `stack` of the outermost block map that may have an unfinished explicit key */
+  private explicitKeyDepth = 0
+
   /**
    * Keys that are collections include their comments in their names as object
-   * properties, so these must stay in the key when its value starts.
+   * properties, so these must stay in the key when a part of it ends.
    */
-  private endsExplicitKey() {
-    if (this.type !== 'map-value-ind') return false
-    for (let i = this.stack.length - 1; i >= 0; --i) {
-      const token = this.stack[i]
-      if (token.type === 'block-map' && token.indent <= this.indent) {
-        const it = token.items[token.items.length - 1]
-        return it.explicitKey === true && !it.sep
-      }
-    }
-    return false
+  private isInExplicitKey() {
+    const map = this.stack[this.explicitKeyDepth]
+    if (map?.type !== 'block-map') return false
+    const it = map.items[map.items.length - 1]
+    return it.explicitKey === true && !it.sep
   }
 
   /** The space and comments that `pop()` last moved to a parent, maybe the first of many for this token */

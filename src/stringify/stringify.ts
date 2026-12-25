@@ -11,7 +11,7 @@ import {
 import type { Node } from '../nodes/Node.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
-import { builtinTags, hasOnlyBuiltinTests } from '../schema/tags.ts'
+import { hasOnlyBuiltinTests, isUnresolvedBy } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
@@ -106,17 +106,11 @@ function getTagObject(tags: Array<ScalarTag | CollectionTag>, item: Node) {
           !isCollection(item) ||
           !t.tag.startsWith('tag:yaml.org,2002:'))
     )
-    // Built-in tags such as !!int leave a string that they can't resolve as it
-    // is, whereas custom ones may return strings that differ from their source
+    // Resolvers of users may return strings that differ from their source
     const isUnresolved =
       isScalar(item) &&
       typeof item.value === 'string' &&
-      match.every(
-        t =>
-          t.default === true &&
-          builtinTags.has(t) &&
-          t.test?.test(item.value as string) === false
-      )
+      match.every(t => isUnresolvedBy(t, item.value as string))
     if (match.length > 0 && !isUnresolved)
       return match.find(t => t.format === (item as Scalar).format) ?? match[0]
   }

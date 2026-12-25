@@ -550,6 +550,7 @@ test.each([
   ['!!null a', '1.2'],
   ['!!bool a', '1.2'],
   ['!!timestamp a', '1.1'],
+  ['!!merge a', '1.1'],
 ] as const)('the value of %s, which its tag can not resolve, is kept', (source, version) => {
   const options = { logLevel: 'silent', version } as const;
   const doc = YAML.parseDocument(source, options);
@@ -569,13 +570,36 @@ test('a custom tag that replaces a built-in one stringifies the strings that it 
   expect(doc.toString()).toBe('!!binary base64:SGVsbG8=\n');
 });
 
-test.each([
-  ['?\n  - option:\n # setting\n: on\n"[ { option: } ]": literal\n', ['on', 'literal']],
-  ['?\n  -\n # note\n: on\n"[  ]": literal\n', ['on', 'literal']],
-  ['? a:\n # note\n: on\n"{ a: }": literal\n', ['on', 'literal']],
-])('a comment in a collection key distinguishes it from a string key in %j', (source, values) => {
-  expect(Object.values(YAML.parse(source, { logLevel: 'silent' }) as object)).toEqual(values);
+test('a resolver that replaces the one of a built-in tag may return strings', () => {
+  const schema = new YAML.Schema({ schema: 'core' });
+  const tag = schema.tags.find((tag) => tag.tag === 'tag:yaml.org,2002:bool') as YAML.ScalarTag;
+  const original = { ...tag };
+  tag.resolve = (source) => (source === 'true' ? 'enabled' : 'disabled');
+  tag.stringify = ({ value }) => (value === 'enabled' ? 'true' : 'false');
+  try {
+    expect(YAML.parseDocument('!!bool true', { schema }).toString()).toBe('!!bool true\n');
+  } finally {
+    Object.assign(tag, original);
+  }
 });
+
+test.each([
+  '?\n  - option:\n # setting\n: on\n"[ { option: } ]": literal\n',
+  '?\n  - option:\n # setting\n"[ { option: } ]": literal\n',
+  '?\n  -\n # note\n: on\n"[  ]": literal\n',
+  '? a:\n # note\n? "{ a: }"\n',
+])('a comment in a collection key distinguishes it from a string key in %j', (source) => {
+  expect(Object.keys(YAML.parse(source, { logLevel: 'silent' }) as object)).toHaveLength(2);
+});
+
+test.each(['  -\n  # c\n', '  a:\n  # c\n', '  - a:\n  # c\n', '  -\n  # c\n...\n'])(
+  'the comment at the end of the indented document %j stays where it is',
+  (source) => {
+    const output = YAML.parseDocument(source).toString();
+    expect(output).toMatch(/^(?:- )?(?:-|a:) # c\n(?:\.\.\.\n)?$/);
+    expect(YAML.parseDocument(output).toString()).toBe(output);
+  }
+);
 
 test.each([
   ['sequences', '- ', '\n- b\n'],
