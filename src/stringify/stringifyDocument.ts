@@ -138,7 +138,7 @@ export function stringifyDocument(
 
   const { isRoot = false, source: endSource } = ctx.textEnd ?? {}
   let end: TextEnd = endSource
-    ? getTextEnd(parseDocument(endSource)?.value, isRoot)
+    ? getTextEnd(parseDocument(getLastNode(endSource))?.value, isRoot)
     : 'closed'
   // The comment would be that of the empty node
   if (
@@ -262,13 +262,14 @@ function endsWithOpenComment(text: string): boolean {
  */
 function getLastNode(text: string): string {
   // The lines of a root scalar may be unindented
-  const root = text.replace(/^(?:--- )?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*/, '')
+  const root = text.replace(/^ *(?:--- )?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*/, '')
   if (!/^[[{]/.test(root) && !ITEM.test(root)) return text
   if (text.includes('\r')) text = text.replace(/\r\n?/g, '\n')
   const lines: string[] = []
   let minIndent = Infinity
   // Whether the node may start in a line that is indented like its last one
   let isEndOfNode = false
+  let isExplicitValue = false
   let end = text.length
   while ((minIndent > 0 || isEndOfNode) && end >= 0) {
     const start = end > 0 ? text.lastIndexOf('\n', end - 1) + 1 : 0
@@ -290,12 +291,18 @@ function getLastNode(text: string): string {
       const indent = first - start
       const line = text.slice(start, end)
       if (indent < minIndent || (isEndOfNode && indent === minIndent)) {
+        const childIndent = isEndOfNode ? minIndent + 1 : minIndent
+        const isKey =
+          isExplicitValue && /^[ ?:-]*\?$/.test(line.slice(0, childIndent))
         lines.push(
-          getFirstLineOfParent(line, isEndOfNode ? minIndent + 1 : minIndent)
+          isKey
+            ? line.slice(0, childIndent)
+            : getFirstLineOfParent(line, childIndent)
         )
         minIndent = indent
         // The key of an explicit value, or the start of a flow collection
-        isEndOfNode = isFlowEnd || /^:(?:[ \t]|$)/.test(line.slice(indent))
+        isExplicitValue = /^:(?:[ \t]|$)/.test(line.slice(indent))
+        isEndOfNode = isFlowEnd || isExplicitValue
       } else if (
         // The contents of a scalar may be indented like its first line
         indent === minIndent &&
