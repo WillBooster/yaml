@@ -16,7 +16,7 @@ import { indentComment, lineComment } from './stringifyComment.ts'
  * the text ends `open`, and only without an empty line between them if it ends
  * with a `block scalar` as a key.
  */
-type TextEnd = 'closed' | 'block scalar' | 'open'
+type TextEnd = 'closed' | 'block scalar' | 'open' | 'empty'
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -37,7 +37,7 @@ export function stringifyDocument(
   const { commentString } = ctx.options
   // Custom code may change the document while it is written
   const { comment } = doc
-  if (comment) ctx.textEnd = { key: undefined }
+  if (comment) ctx.textEnd = { source: undefined }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -96,7 +96,13 @@ export function stringifyDocument(
   }
   if (!comment) return lines.join('\n') + '\n'
 
-  const end = getTextEnd(doc, body, ctx.textEnd?.key)
+  const isRootScalar = isScalar(doc.contents)
+  let end: TextEnd = ctx.textEnd?.source
+    ? getTextEnd(parseContents(ctx.textEnd.source), isRootScalar)
+    : 'closed'
+  if (ctx.emptyNode === doc.contents) end = 'empty'
+  // The comment would be that of the empty node
+  if (hasMarker && isRootScalar && end === 'empty') end = 'open'
   if (end === 'open') {
     const text = footer || commentString(comment)
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
@@ -123,44 +129,34 @@ export function stringifyDocument(
   return lines.join('\n') + '\n'
 }
 
-function getTextEnd(
-  doc: Readonly<Document<Node, boolean>>,
-  body: string,
-  lastKey: string | undefined
-): TextEnd {
-  if (lastKey === undefined) {
-    if (!isScalar(doc.contents) || isClosedScalar(body)) return 'closed'
-    const token = parseContents(body)
-    if (!token) return doc.directives?.docEnd ? 'open' : 'closed'
-    if (token.type !== 'block-scalar') return 'closed'
-    const header = getBlockScalarHeader(token)
-    return isClosedScalar(`${header}\n${token.source}`) ? 'closed' : 'open'
-  }
-  // Custom tags may write any YAML
-  const map = parseContents(lastKey)
-  const key =
-    map?.type === 'block-map' ? map.items[map.items.length - 1].key : undefined
-  switch (key?.type) {
-    case undefined:
-    case 'block-map':
-    case 'block-seq':
-      return 'open'
+function getTextEnd(token: Token | undefined, isRoot: boolean): TextEnd {
+  if (!token) return 'empty'
+  switch (token.type) {
+    case 'block-map': {
+      const { key, sep, value } = token.items[token.items.length - 1]
+      if (sep?.some(({ type }) => type === 'map-value-ind'))
+        return value ? getTextEnd(value, false) : 'closed'
+      if (key?.type === 'block-scalar')
+        return getBlockScalarHeader(key).includes('+') ? 'open' : 'block scalar'
+      return !key || key.type === 'block-map' || key.type === 'block-seq'
+        ? 'open'
+        : 'closed'
+    }
+    case 'block-seq': {
+      const { value } = token.items[token.items.length - 1]
+      return value ? getTextEnd(value, false) : 'closed'
+    }
     case 'block-scalar':
-      return getBlockScalarHeader(key).includes('+') ? 'open' : 'block scalar'
+      // Unindented lines may continue it
+      return isRoot &&
+        !/[1-9]/.test(getBlockScalarHeader(token)) &&
+        !/^[ \r\n]* [^ \r\n]/.test(token.source)
+        ? 'open'
+        : 'closed'
     default:
       return 'closed'
   }
 }
-
-/**
- * @returns `true` if unindented lines can't continue the root scalar `body`.
- *   Otherwise, or if it starts with anything but properties in one line before
- *   its contents, `false`.
- */
-const isClosedScalar = (body: string) =>
-  /^(?:[&!][^ \t\r\n]*[ \t]+)*(?:[^\uFEFF \t\r\n#&!|>]|[|>](?:[-+]?[1-9]|[^\r\n]*[\r\n][ \r\n]* [^ \r\n]))/.test(
-    body
-  )
 
 function getBlockScalarHeader({ props }: BlockScalar): string {
   const header = props.find(prop => prop.type === 'block-scalar-header')

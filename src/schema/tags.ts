@@ -55,6 +55,14 @@ const builtinTests = new Set(
   [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
 )
 
+const builtinStringifiers = new Set(
+  [...core, ...yaml11, merge].map(tag => tag.stringify)
+)
+
+/** @returns `true` if the `tag` may write any YAML, unlike the built-in ones */
+export const hasCustomStringifier = (tag: CollectionTag | ScalarTag) =>
+  !!tag.stringify && !builtinStringifiers.has(tag.stringify)
+
 /** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
 export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
   tags.every(tag => !tag.default || !tag.test || builtinTests.has(tag.test))

@@ -886,6 +886,37 @@ test.each([1, 2, 3, 4, 9, 12])('a padded string after a collection key is readab
   expect(newDoc.toJS({ mapAsMap: true })).toEqual(new Map([[['a'], ' padded\ntext']]));
 });
 
+test('a document comment stays out of an open key that a tag writes', () => {
+  const texts = [
+    '? - a',
+    '? a: 1',
+    '?',
+    '? &a',
+    '- ? - a',
+    'a: 1\n? - a',
+    '? |\n  a',
+    '? |+\n  a\n',
+    'a:\n  ? - a',
+    '- a',
+    'a:',
+    '? a',
+  ];
+  for (const text of texts) {
+    for (const start of ['!a x\n', '- !a x\n', 'k: !a x\n', 'k:\n  - !a x\n']) {
+      const tag: YAML.ScalarTag = {
+        tag: '!a',
+        resolve: (value) => value,
+        stringify: (_, { indent }) => `\n${indent}${text.replaceAll('\n', `\n${indent}`)}`,
+      };
+      const options = { customTags: [tag], logLevel: 'silent' } as YAML.ParseOptions & YAML.SchemaOptions;
+      const doc = YAML.parseDocument(`${start}...\n`, options);
+      doc.comment = ' first\n last';
+      const newDoc = YAML.parseDocument(doc.toString(), options);
+      expect([text, start, newDoc.comment]).toEqual([text, start, doc.comment]);
+    }
+  }
+});
+
 test('a document comment stays out of a root block scalar that a tag writes', () => {
   const texts = [
     '| # x\na',

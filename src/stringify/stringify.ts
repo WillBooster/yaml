@@ -11,7 +11,11 @@ import {
 import type { Node } from '../nodes/Node.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
-import { hasOnlyBuiltinTests, isUnresolvedBy } from '../schema/tags.ts'
+import {
+  hasCustomStringifier,
+  hasOnlyBuiltinTests,
+  isUnresolvedBy
+} from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
@@ -26,10 +30,11 @@ export type StringifyContext = {
   forceBlockIndent?: boolean
   implicitKey?: boolean
   /**
-   * The key without a value indicator that ends the text written so far, with
-   * its `?`, tracked if the document has a comment
+   * The end of the text written so far if a comment after it may be read as a
+   * part of it: a key without a value indicator, with its `?`, or a node that
+   * a custom tag has written. Tracked if the document has a comment.
    */
-  textEnd?: { key: string | undefined }
+  textEnd?: { source: string | undefined }
   indent: string
   indentStep: string
   indentAtStart?: number
@@ -177,7 +182,7 @@ export function stringify(
   onChompKeep?: () => void
 ): string {
   if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
-  if (ctx.textEnd) ctx.textEnd.key = undefined
+  if (ctx.textEnd) ctx.textEnd.source = undefined
   if (isAlias(item)) {
     if (ctx.doc.directives) return item.toString(ctx)
 
@@ -209,6 +214,8 @@ export function stringify(
         ? stringifyString(node, ctx, onComment, onChompKeep)
         : node.toString(ctx, onComment, onChompKeep)
   ctx.emptyNode = str === '' ? node : undefined
+  if (ctx.textEnd && hasCustomStringifier(tagObj))
+    ctx.textEnd.source = ctx.indent + str
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['
     ? `${props} ${str}`
