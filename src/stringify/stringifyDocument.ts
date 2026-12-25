@@ -44,11 +44,11 @@ const ITEM =
 
 /** Matches what comes before the flow collection in a line. */
 const FLOW_START =
-  /^ *(?:[-?:] +)*(?:(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*'|(?:[^ \t\r\n"'|>[{:#]|:(?=[^ \t\r\n]))(?:[^: \t\r\n]|:(?=[^ \t\r\n])|[ \t]+(?![ \t#]))*): +)?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?=[[{])/
+  /^(?:---(?=[ \t]))?[ \t]*(?:[-?:][ \t]+)*(?:(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*'|(?:[^ \t\r\n"'|>[{:#!&?-]|[-?:](?=[^ \t\r\n]))(?:[^: \t\r\n]|:(?=[^ \t\r\n])|[ \t]+(?![ \t#]))*):[ \t]+)?(?:[!&][^ \t\r\n]*[ \t\r\n]+)*(?=[[{])/
 
 /** Matches a quoted scalar in a flow collection, but not quotes within a plain one. */
 const QUOTED =
-  /((?:[[{,] *(?:\? +)?|: +)(?:[!&][^ \t\r\n]* +)*)(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*')/g
+  /((?:[[{,][ \t]*(?:\?[ \t]+)?|:[ \t]+)(?:[!&][^ \t\r\n]*[ \t]+)*)(?:"(?:[^"\\]|\\[^\r\n])*"|'(?:[^']|'')*')/g
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -326,7 +326,7 @@ function leaveOutFlowItems(line: string): string {
   // A number sign in quotes or after another character starts no comment
   if (flow.includes('#'))
     flow = flow.replace(QUOTED, '$1""').replace(/([^ \t#])#+/g, '$1')
-  const end = /^[^#]*[\]}]( +#[^\r\n]*)?$/.exec(flow)
+  const end = /^[^#]*[\]}]([ \t]+(?:#[^\r\n]*)?)?$/.exec(flow)
   return end ? `${start}[]${end[1] ?? ''}` : line
 }
 
