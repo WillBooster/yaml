@@ -757,7 +757,9 @@ export class Parser {
       let start: SourceToken[] = []
       if (atNextItem && it.sep && !it.value) {
         start =
-          splitAtComment(it.sep, map.indent) ??
+          (this.isInExplicitKey()
+            ? null
+            : splitAtComment(it.sep, map.indent)) ??
           splitAtEmptyLine(it.sep, map.indent) ??
           []
       }
