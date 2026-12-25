@@ -178,6 +178,12 @@ export class Lexer {
   private pos = 0
 
   /**
+   * If set, `buffer` is of no use before its last line is complete. Collecting
+   * its rest here avoids going through the whole line for each part of it.
+   */
+  private restOfLine: string[] | null = null
+
+  /**
    * The tokens found by the current `parseNext()` call. Collecting them here
    * is much faster than having each of the methods below be a generator.
    */
@@ -205,6 +211,14 @@ export class Lexer {
   ): Generator<readonly string[], void> {
     if (source) {
       if (typeof source !== 'string') throw TypeError('source is not a string')
+    }
+    if (this.restOfLine) {
+      this.restOfLine.push(source)
+      if (incomplete && !/[\n\r]/.test(source)) return
+      source = this.restOfLine.join('')
+      this.restOfLine = null
+    }
+    if (source) {
       this.buffer = this.buffer ? this.buffer + source : source
       this.lineEndPos = null
     }
@@ -456,6 +470,7 @@ export class Lexer {
       // The indent needs to be found again once the line is complete
       this.pos = start
       this.tokens.length = tokenCount
+      this.restOfLine = []
       return this.setNext('flow')
     }
     if (
