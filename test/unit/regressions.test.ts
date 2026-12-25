@@ -1246,6 +1246,23 @@ test.each(['- a:\n  # x\n', 'a:\n  b: 1\n  # x\n', 'a:\n  - 1\n  # x\n', '- a: |
   }
 );
 
+const omitInnerComment = (comment: string): string => (comment === ' inner' ? '' : comment.replaceAll(/^/gm, '#'));
+
+test.each(['- |+\n  x # y\n\n\n', 'a: |+\n  x # y\n\n\n', '- - >+\n    x # y\n\n', '|+\n  x # y\n\n\n'])(
+  'a document comment does not shorten %j if the comment of its contents is written as nothing',
+  (source) => {
+    for (const end of ['', '...\n']) {
+      const doc = YAML.parseDocument(source + end);
+      (doc.contents as YAML.Node).comment = ' inner';
+      const value: unknown = YAML.parse(doc.toString({ commentString: omitInnerComment }));
+      doc.comment = ' first\n last';
+      const newDoc = YAML.parseDocument(doc.toString({ commentString: omitInnerComment }));
+      expect(newDoc.toJS()).toEqual(value);
+      expect(newDoc.comment).toBe(doc.comment);
+    }
+  }
+);
+
 test('a document comment stays out of an unindented root scalar without directives', () => {
   const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|-\na' }];
   const doc = YAML.parseDocument('!a x\n', { customTags });

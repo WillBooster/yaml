@@ -193,8 +193,11 @@ function getBlockScalarHeader({ props }: BlockScalar): string {
 function endsWithScalar(text: string, scalar: string): boolean {
   const source = scalar.trimStart()
   const comment = text.slice(text.lastIndexOf(source) + source.length)
-  if (!comment) return true
-  const lexemes = [...new Lexer().lex(scalar + comment)]
+  return !comment || endsInScalar(scalar + comment)
+}
+
+function endsInScalar(text: string): boolean {
+  const lexemes = [...new Lexer().lex(text)]
   return lexemes[lexemes.length - 2] === SCALAR
 }
 
@@ -225,7 +228,9 @@ function trimEndOfComment(text: string): string {
   while (text[end - 1] === '\n') end--
   if (text.length - end < 2) return text
   const lastLine = text.slice(text.lastIndexOf('\n', end - 1) + 1, end)
-  return lastLine.includes('#') ? text.slice(0, end + 1) : text
+  return lastLine.includes('#') && !endsInScalar(text)
+    ? text.slice(0, end + 1)
+    : text
 }
 
 function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
