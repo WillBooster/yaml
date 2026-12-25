@@ -217,6 +217,7 @@ function endsWithScalar(text: string, scalar: string): boolean {
 }
 
 function endsInKeptScalar(text: string): boolean {
+  if (!text.includes('+')) return false
   const lastNode = getLastNode(text)
   // Without the header of such a scalar, there is no need for the lexer
   if (!/(?:^|\s)[|>][1-9]?\+[1-9]?(?:\s|$)/.test(lastNode)) return false
@@ -262,7 +263,12 @@ function getLastNode(text: string): string {
       // Such a line may be the first one of a block scalar and set its indent
       if (minIndent === Infinity || (char === '#' && first - start < minIndent))
         lines.push(text.slice(start, end))
-    } else {
+    } else if (
+      // Most lines are other items of the same list
+      first - start !== minIndent ||
+      char !== '-' ||
+      text[first + 1] !== ' '
+    ) {
       const indent = first - start
       if (indent < minIndent)
         lines.push(getFirstLineOfParent(text.slice(start, end), minIndent))
