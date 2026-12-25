@@ -1406,6 +1406,21 @@ test('a document comment does not give a last key without a value another value'
   }
 });
 
+test('a document comment adds no pair to custom text that ends like an earlier pair', () => {
+  class CustomMap extends YAML.YAMLMap {
+    override toString(ctx?: { indent: string }): string {
+      return `\n${ctx?.indent}? - a`;
+    }
+  }
+  for (const source of ['p:\n  ? - a\nb:\n  n: {}\n', '? - a\nb:\n  n: {}\n']) {
+    const doc = YAML.parseDocument(source);
+    doc.setIn(['b', 'n'], new CustomMap(doc.schema));
+    const value: unknown = YAML.parse(doc.toString(), { mapAsMap: true });
+    doc.comment = ' first\n last';
+    expect(YAML.parse(doc.toString(), { mapAsMap: true })).toEqual(value);
+  }
+});
+
 test('the properties of an empty key are not those of its mapping', () => {
   const options = { mapAsMap: true };
   expect(YAML.parse('a:\n  !!str : 1\n', options)).toEqual(new Map([['a', new Map([['', 1]])]]));

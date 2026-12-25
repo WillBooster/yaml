@@ -193,7 +193,10 @@ export function stringify(
 ): string {
   if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
   const isRoot = ctx.textEnd?.root === item
-  if (ctx.textEnd) ctx.textEnd.source = undefined
+  if (ctx.textEnd) {
+    ctx.textEnd.source = undefined
+    ctx.textEnd.closer = undefined
+  }
   if (isAlias(item)) {
     if (ctx.doc.directives) return item.toString(ctx)
 
