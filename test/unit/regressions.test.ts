@@ -1247,17 +1247,18 @@ test.each(['- a:\n  # x\n', 'a:\n  b: 1\n  # x\n', 'a:\n  - 1\n  # x\n', '- a: |
 );
 
 test.each(['- |+\n  x # y\n\n\n', 'a: |+\n  x # y\n\n\n', '- - >+\n    x # y\n\n'])(
-  'a document comment does not shorten %j if the comment of its contents is written without text',
+  'a document comment does not shorten %j whatever a formatter makes of the comment of its contents',
   (source) => {
-    for (const inner of ['', ' ', '\n', '\n  ', '\n\n', '\r', ' \r', '\r\n', '  \t']) {
+    for (const inner of ['', ' ', '\n', '\n  ', '\n\n', '\r', ' \r', '\r\n', '    \t', '  # inner', '    # inner']) {
       const commentString = (comment: string): string =>
         comment === ' inner' ? inner : comment.replaceAll(/^/gm, '#');
       for (const end of ['', '...\n']) {
         const doc = YAML.parseDocument(source + end);
         (doc.contents as YAML.Node).comment = ' inner';
-        const value: unknown = YAML.parseDocument(doc.toString({ commentString })).toJS();
+        const value: unknown = YAML.parse(doc.toString({ commentString }));
         doc.comment = ' first\n last';
         const newDoc = YAML.parseDocument(doc.toString({ commentString }));
+        expect(newDoc.errors).toEqual([]);
         expect(newDoc.toJS()).toEqual(value);
         expect(newDoc.comment).toBe(doc.comment);
       }

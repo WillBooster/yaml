@@ -16,7 +16,11 @@ import {
   stringify,
   type StringifyContext
 } from './stringify.ts'
-import { indentComment, lineComment } from './stringifyComment.ts'
+import {
+  indentComment,
+  lineComment,
+  stringifyComment
+} from './stringifyComment.ts'
 
 /**
  * How a comment after the text is read:
@@ -133,9 +137,12 @@ export function stringifyDocument(
     // Custom code may not tell that its text ends with such a scalar
     if (end === 'kept scalar' && endSource)
       chompKeep ||= endsWithScalar(last, endSource)
-    // Neither does a node whose comment is written as nothing but white space
-    else if (end === 'closed' && /\s$/.test(last))
-      chompKeep ||= endsInScalar(last)
+    // Neither does a node with a comment, which a formatter may write into it
+    else if (
+      end === 'closed' &&
+      (commentString !== stringifyComment || /\s$/.test(last))
+    )
+      chompKeep ||= endsInKeptScalar(last)
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
       if (!chompKeep) last = trimEndOfComment(last)
@@ -196,12 +203,16 @@ function getBlockScalarHeader({ props }: BlockScalar): string {
 function endsWithScalar(text: string, scalar: string): boolean {
   const source = scalar.trimStart()
   const comment = text.slice(text.lastIndexOf(source) + source.length)
-  return !comment || endsInScalar(scalar + comment)
+  return !comment || endsInKeptScalar(scalar + comment)
 }
 
-function endsInScalar(text: string): boolean {
+function endsInKeptScalar(text: string): boolean {
   const lexemes = [...new Lexer().lex(text + '\n')]
-  return lexemes[lexemes.length - 2] === SCALAR
+  if (lexemes[lexemes.length - 2] !== SCALAR) return false
+  // No lexeme between the header and the contents starts like a header
+  let i = lexemes.length - 3
+  while (i >= 0 && !/^[|>]/.test(lexemes[i])) i--
+  return i >= 0 && lexemes[i].includes('+')
 }
 
 /** Whether a comment after the comment that ends `text` belongs to a node. */
