@@ -369,6 +369,7 @@ export class Parser {
         this.splitLastItem(top, 0, true)
       this.pop()
     }
+    this.moved = undefined
   }
 
   private takeTokens() {
