@@ -712,7 +712,7 @@ test.each([
       });
       const newDoc = YAML.parseDocument(text, { logLevel: 'silent' });
       expect(newDoc.toJS()).toEqual(doc.toJS());
-      expect(newDoc.comment?.split(/\n+/)).toEqual([' first', ' last']);
+      expect(newDoc.comment).toBe(' first\n\n last');
     }
   }
 });
@@ -751,6 +751,17 @@ test.each([
     expect(newDoc.comment).toBe(doc.comment);
   }
 });
+
+test.each(['x\n', '"x"\n', '|\n  x\n', '|+\n  x\n\n', '[ a ]\n', 'a: 1\n', '- a\n'])(
+  'an empty line between the comments after %j stays',
+  (source) => {
+    for (const end of ['', '...\n', '...\n---\nx\n']) {
+      const text = YAML.parseAllDocuments(`${source}# first\n\n# last\n${end}`).join('');
+      expect(YAML.parseAllDocuments(text)[0]?.comment).toBe(' first\n\n last');
+      expect(YAML.parseAllDocuments(text).join('')).toBe(text);
+    }
+  }
+);
 
 test('an empty line between comments before an end marker stays', () => {
   const source = '- a\n# first\n\n# second\n...\n';

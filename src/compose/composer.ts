@@ -13,10 +13,7 @@ import { composeDoc, getFirstLineNode, prependComment } from './compose-doc.ts'
 import { resolveEnd } from './resolve-end.ts'
 
 type ErrorSource =
-  | number
-  | [number, number]
-  | Range
-  | { offset: number; source?: string }
+  number | [number, number] | Range | { offset: number; source?: string }
 
 export type ComposeErrorHandler = (
   source: ErrorSource,
@@ -41,10 +38,12 @@ function parsePrelude(prelude: string[]) {
   let comment = ''
   let atComment = false
   let afterEmptyLine = false
+  let startsWithEmptyLine = false
   for (let i = 0; i < prelude.length; ++i) {
     const source = prelude[i]
     switch (source[0]) {
       case '#':
+        if (comment === '') startsWithEmptyLine = afterEmptyLine
         comment +=
           (comment === '' ? '' : afterEmptyLine ? '\n\n' : '\n') +
           (source.substring(1) || ' ')
@@ -61,7 +60,7 @@ function parsePrelude(prelude: string[]) {
         atComment = false
     }
   }
-  return { comment, afterEmptyLine }
+  return { comment, afterEmptyLine, startsWithEmptyLine }
 }
 
 /**
@@ -102,12 +101,15 @@ export class Composer<
   }
 
   private decorate(doc: Document.Parsed<Contents, Strict>, afterDoc: boolean) {
-    const { comment, afterEmptyLine } = parsePrelude(this.prelude)
+    const { comment, afterEmptyLine, startsWithEmptyLine } = parsePrelude(
+      this.prelude
+    )
     //console.log({ dc: doc.comment, prelude, comment })
     if (comment) {
       const dc = doc.contents
       if (afterDoc) {
-        doc.comment = doc.comment ? `${doc.comment}\n${comment}` : comment
+        const separator = startsWithEmptyLine ? '\n\n' : '\n'
+        doc.comment = doc.comment ? doc.comment + separator + comment : comment
       } else if (afterEmptyLine || doc.directives.docStart || !dc) {
         doc.commentBefore = comment
       } else {
