@@ -442,6 +442,8 @@ test.each([
   'a:\n  - \n  # c\nb: 1\n',
   'a:\n  b:\n  # c\n',
   'a:\n  b:\n  # c\n...\n',
+  'a:\n  b:\n  # c\n\n# d\n',
+  'a:\n  b:\n    c:\n    # d\n  # e\n# f\ng: 1\n',
   'a:\n  - \n  # c\n...\n',
   'a:\n  b:\n\n# c\n&k : b\n',
   'a: 1\n# c\n!!null : b\n',
@@ -508,3 +510,22 @@ function measureHeap(): number {
   collectGarbage();
   return process.memoryUsage().heapUsed;
 }
+
+test('an empty string in a flow collection keeps its value with the failsafe schema', () => {
+  const options = { schema: 'failsafe' } as const;
+  expect(YAML.parse(YAML.stringify([''], { ...options, collectionStyle: 'flow' }), options)).toEqual(['']);
+});
+
+test('an empty key after a key without a value stays in its item of an ordered map', () => {
+  const source = '!!omap\n- ? [ a ]\n- : b\n';
+  expect(YAML.parseDocument(source, { version: '1.1' }).toString()).toBe(source);
+});
+
+test('control characters after a document end marker line are reported for the next document', () => {
+  const docs = YAML.parseAllDocuments('---\na\n... # \u0001\n# \u0002\n---\nb\n');
+  expect(docs.map((doc) => doc.errors.length)).toEqual([1, 1]);
+});
+
+test('comments with decreasing indents after an empty value in a sequence are all kept', () => {
+  expect(YAML.parseDocument('- - a:\n   # c\n  # d\n').toString()).toBe('- - a:\n  # c\n  # d\n');
+});

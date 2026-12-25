@@ -42,7 +42,10 @@ export function resolveBlockSeq(
           onError(offset, 'MISSING_CHAR', 'Sequence item without - indicator')
       } else {
         commentEnd = props.end
-        if (props.comment) seq.comment = props.comment
+        if (props.comment) {
+          if (seq.comment) seq.comment += '\n' + props.comment
+          else seq.comment = props.comment
+        }
         continue
       }
     }

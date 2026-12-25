@@ -73,6 +73,25 @@ function splitAtComment(list: SourceToken[], indent: number) {
   return list[i]?.type === 'comment' ? list.splice(first + 1) : null
 }
 
+/** Split before the line of each comment with less indent than those before it */
+function splitByIndent(start: SourceToken[]) {
+  const parts: SourceToken[][] = []
+  let from = 0
+  let lineStart = 0
+  let indent = -1
+  start.forEach((st, i) => {
+    if (st.type !== 'comment') return
+    if (indent !== -1 && st.indent < indent) {
+      parts.push(start.slice(from, lineStart))
+      from = lineStart
+    }
+    indent = st.indent
+    lineStart = i + 2 // The comment is followed by a line break
+  })
+  parts.push(start.slice(from))
+  return parts
+}
+
 /**
  * If an empty node is followed by an empty line, remove that line and all after
  * it from `list`, for the next item of its collection or, via `pop()`, of the
@@ -441,7 +460,8 @@ export class Parser {
     let start = splitAtComment(list, top.indent)
     if (!start && (!onlyComment || list.some(isRootComment)))
       start = splitAtEmptyLine(list, indent)
-    if (start) top.items.push({ start })
+    if (start)
+      for (const part of splitByIndent(start)) top.items.push({ start: part })
   }
 
   private pop(error?: Token): void {
@@ -515,27 +535,27 @@ export class Parser {
           top.type === 'block-seq') &&
         (token.type === 'block-map' || token.type === 'block-seq')
       ) {
-        const last = token.items[token.items.length - 1]
         // A sequence may have the same indent as the map that it is a value of
         const maxIndent =
           top.type === 'block-map' && top.indent === token.indent
             ? token.indent
             : token.indent - 1
-        if (
-          last &&
-          !last.sep &&
-          !last.value &&
-          last.start.length > 0 &&
-          findNonEmptyIndex(last.start) === -1 &&
+        const isOuter = (it: (typeof token.items)[number] | undefined) =>
+          it &&
+          !it.sep &&
+          !it.value &&
+          it.start.length > 0 &&
+          findNonEmptyIndex(it.start) === -1 &&
           (token.indent === 0 ||
-            last.start.every(
+            it.start.every(
               st => st.type !== 'comment' || st.indent <= maxIndent
             ))
-        ) {
-          if (top.type === 'document') top.end = last.start
-          else top.items.push({ start: last.start })
-          token.items.splice(-1, 1)
-        }
+        let i = token.items.length
+        while (isOuter(token.items[i - 1])) --i
+        const outer = token.items.splice(i).map(it => it.start)
+        if (top.type !== 'document')
+          for (const start of outer) top.items.push({ start })
+        else if (outer.length > 0) top.end = outer.flat()
       }
     }
   }
