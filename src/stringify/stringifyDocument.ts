@@ -3,7 +3,12 @@ import { isNode, isPair } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
-import { type BlockScalar, SCALAR, type Token } from '../parse/cst.ts'
+import {
+  type BlockScalar,
+  type Document as CSTDocument,
+  SCALAR,
+  type Token
+} from '../parse/cst.ts'
 import { Lexer } from '../parse/lexer.ts'
 import { Parser } from '../parse/parser.ts'
 import {
@@ -108,13 +113,15 @@ export function stringifyDocument(
 
   const { isRoot = false, source: endSource } = ctx.textEnd ?? {}
   let end: TextEnd = endSource
-    ? getTextEnd(parseContents(endSource), isRoot)
+    ? getTextEnd(parseDocument(endSource)?.value, isRoot)
     : 'closed'
   // The comment would be that of the empty node
   if (
     (hasMarker || body) &&
     ((ctx.emptyNode && !isPair(contents)) || (isRoot && end === 'empty'))
   )
+    end = 'open'
+  if (end !== 'open scalar' && endsWithOpenComment(lines[lines.length - 1]))
     end = 'open'
   const isOpen = end === 'open' && (hasMarker || options.directives !== false)
   if (isOpen || end === 'open scalar') {
@@ -191,9 +198,21 @@ function endsWithScalar(text: string, scalar: string): boolean {
   return lexemes[lexemes.length - 2] === SCALAR
 }
 
-function parseContents(source: string): Token | undefined {
+/** Whether a comment after the comment that ends `text` belongs to a node. */
+function endsWithOpenComment(text: string): boolean {
+  const trimmed = text.trimEnd()
+  const lastLine = trimmed.slice(trimmed.lastIndexOf('\n') + 1)
+  if (!/^[ \t]*#/.test(lastLine)) return false
+  const doc = parseDocument(text + '\n\n#')
+  return (
+    (doc?.value?.type === 'block-map' || doc?.value?.type === 'block-seq') &&
+    !doc.end?.some(({ type }) => type === 'comment')
+  )
+}
+
+function parseDocument(source: string): CSTDocument | undefined {
   for (const token of new Parser().parse(source))
-    if (token.type === 'document') return token.value
+    if (token.type === 'document') return token
   return undefined
 }
 

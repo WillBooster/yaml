@@ -1235,6 +1235,17 @@ test.each(['? - a\n', '? a: 1\n', 'b:\n  ? - a\n', '? |+\n  a\n\n', '&a\n', 'a: 
   }
 );
 
+test.each(['- a:\n  # x\n', 'a:\n  b: 1\n  # x\n', 'a:\n  - 1\n  # x\n', '- a: |\n    b\n  # x\n', '- ? a\n  # x\n'])(
+  'a document comment stays out of the last node of %j, which ends with a comment',
+  (source) => {
+    const doc = YAML.parseDocument(source + '... # first\n# last\n');
+    const newDoc = YAML.parseDocument(doc.toString());
+    expect(newDoc.comment).toBe(' first\n last');
+    expect(newDoc.toJS()).toEqual(doc.toJS());
+    expect(newDoc.toString()).toBe(doc.toString());
+  }
+);
+
 test('a document comment stays out of an unindented root scalar without directives', () => {
   const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|-\na' }];
   const doc = YAML.parseDocument('!a x\n', { customTags });
