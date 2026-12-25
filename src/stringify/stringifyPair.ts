@@ -188,8 +188,10 @@ function getKeyKind(
   isCollection: boolean
 ): TextEndKind {
   if (content === undefined) return 'closed'
-  if (isCollection) return /^[[{]/.test(content) ? 'closed' : 'open key'
-  if (!content) return 'open key'
-  // A custom tag may write a comment before the header of a block scalar
-  return /^[|>#]/.test(content) ? 'block scalar key' : 'closed'
+  // Custom tags may write white space and comments first
+  const firstChar = content.replace(/^(?:[ \t\r\n]|#[^\r\n]*)+/, '')[0]
+  if (isCollection)
+    return firstChar === '[' || firstChar === '{' ? 'closed' : 'open key'
+  if (!firstChar) return 'open key'
+  return firstChar === '|' || firstChar === '>' ? 'block scalar key' : 'closed'
 }
