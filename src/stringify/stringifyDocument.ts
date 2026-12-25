@@ -44,6 +44,10 @@ const ITEM =
 const FLOW_LINE =
   /^( *(?:[-?:] +)*(?:(?:[!&]\S*\s+)*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'|>[{:#](?:[^:#]|:(?=\S))*): +)?(?:[!&]\S*\s+)*)[[{][^#]*[\]}]( +#.*)?$/
 
+/** Matches a quoted scalar, but not quotes within a plain one. */
+const QUOTED =
+  /((?:^[ ?:-]*|[[{,] *(?:\? +)?|: +)(?:[!&]\S* +)*)(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')/g
+
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
   options: ToStringOptions
@@ -306,9 +310,7 @@ function getLastNode(text: string): string {
 function leaveOutFlowItems(line: string): string {
   // A number sign in quotes or after another character starts no comment
   const plain = line.includes('#')
-    ? line
-        .replace(/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'/g, '""')
-        .replace(/([^\s#])#+/g, '$1')
+    ? line.replace(QUOTED, '$1""').replace(/([^\s#])#+/g, '$1')
     : line
   return FLOW_LINE.test(plain) ? plain.replace(FLOW_LINE, '$1[]$2') : line
 }
