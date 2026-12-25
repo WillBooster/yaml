@@ -2,7 +2,7 @@ import type { Document } from '../doc/Document.ts'
 import { isNode, isScalar } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
-import type { Token } from '../parse/cst.ts'
+import type { BlockScalar, Token } from '../parse/cst.ts'
 import { Parser } from '../parse/parser.ts'
 import {
   createStringifyContext,
@@ -131,12 +131,12 @@ function getTextEnd(
   lastKey: string | undefined
 ): TextEnd {
   if (lastKey === undefined) {
-    // Only properties, comments, and white space may precede the contents
-    const mayBeEmpty =
-      doc.directives?.docEnd &&
-      isScalar(doc.contents) &&
-      /^(?:[ \t\r\n#&!]|$)/.test(body)
-    return mayBeEmpty && !parseContents(body) ? 'open' : 'closed'
+    if (!isScalar(doc.contents) || isClosedScalar(body)) return 'closed'
+    const token = parseContents(body)
+    if (!token) return doc.directives?.docEnd ? 'open' : 'closed'
+    if (token.type !== 'block-scalar') return 'closed'
+    const header = getBlockScalarHeader(token)
+    return isClosedScalar(`${header}\n${token.source}`) ? 'closed' : 'open'
   }
   // Custom tags may write any YAML
   const map = parseContents(lastKey)
@@ -147,15 +147,23 @@ function getTextEnd(
     case 'block-map':
     case 'block-seq':
       return 'open'
-    case 'block-scalar': {
-      const header = key.props.find(prop => prop.type === 'block-scalar-header')
-      return header && 'source' in header && header.source.includes('+')
-        ? 'open'
-        : 'block scalar'
-    }
+    case 'block-scalar':
+      return getBlockScalarHeader(key).includes('+') ? 'open' : 'block scalar'
     default:
       return 'closed'
   }
+}
+
+/**
+ * @returns `true` if unindented lines can't continue the root scalar `body`.
+ *   With a property, a comment, or white space at its start, always `false`.
+ */
+const isClosedScalar = (body: string) =>
+  /^(?:[^ \t\r\n#&!|>]|[|>](?:[-+]?[1-9]|[^\r\n]*[\r\n]+ ))/.test(body)
+
+function getBlockScalarHeader({ props }: BlockScalar): string {
+  const header = props.find(prop => prop.type === 'block-scalar-header')
+  return header && 'source' in header ? header.source : ''
 }
 
 function parseContents(source: string): Token | undefined {

@@ -944,6 +944,24 @@ test.each([1, 2, 3, 4, 9, 12])('a padded string after a collection key is readab
   expect(newDoc.toJS({ mapAsMap: true })).toEqual(new Map([[['a'], ' padded\ntext']]));
 });
 
+test('a document comment stays out of a root block scalar that a tag writes', () => {
+  const texts = ['| # x\na', '>-\na', '|+\na\n\n', '|\n\na', '|+\n\n', '# x\n|\na', '|\n a', '|2\n  a', '>+1\n\n a\n'];
+  for (const text of texts) {
+    for (const tagName of ['!a', 'tag:yaml.org,2002:str']) {
+      for (const end of ['', '...\n']) {
+        const tag: YAML.ScalarTag = { default: true, tag: tagName, resolve: (value) => value, stringify: () => text };
+        const options: YAML.SchemaOptions = { customTags: [tag] };
+        const doc = YAML.parseDocument(`!<${tagName}> a\n${end}`, options);
+        const value: unknown = YAML.parse(doc.toString(), options);
+        doc.comment = ' first\n last';
+        const newDoc = YAML.parseDocument(doc.toString(), options);
+        expect(newDoc.comment).toBe(doc.comment);
+        expect(newDoc.toJS()).toBe(value);
+      }
+    }
+  }
+});
+
 test('a formatter may remove the comment that it formats', () => {
   const doc = YAML.parseDocument('a: 1\n... # x\n');
   const text = doc.toString({
