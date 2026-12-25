@@ -6,11 +6,13 @@ import { stringify } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
 
 export function stringifyPair(
-  { key, value }: Readonly<Pair>,
+  pair: Readonly<Pair>,
   ctx: StringifyContext,
   onComment?: () => void,
   onChompKeep?: () => void
 ) {
+  const { key } = pair
+  let { value } = pair
   const {
     allNullValues,
     doc,
@@ -70,17 +72,27 @@ export function stringifyPair(
     explicitKey = true
   }
 
+  const isEmptyKey = !str || !!ctx.emptyNode
+  const isBeforeComment = pair === ctx.pairBeforeComment
   if (ctx.inFlow) {
     if (allNullValues || value == null) {
       if (keyCommentDone && onComment) onComment()
       return str === '' ? '?' : explicitKey ? `? ${str}` : str
     }
+  } else if (isBeforeComment && isEmptyKey && !keyComment) {
+    explicitKey = false
   } else if ((allNullValues && !simpleKeys) || (value == null && explicitKey)) {
+    // Only a comment after a plain, quoted, alias, or flow key is not a part of it
+    const isClosed =
+      isBeforeComment &&
+      (isCollection(key)
+        ? !key.flow
+        : isEmptyKey || /^(?:[&!]\S+ )*[|>]/.test(str))
     str = `? ${str}`
     if (keyComment && !keyCommentDone) {
       str += lineComment(str, ctx.indent, commentString(keyComment))
-    } else if (chompKeep && onChompKeep) onChompKeep()
-    return str
+    } else if (chompKeep && !isClosed && onChompKeep) onChompKeep()
+    return isClosed ? `${str}\n${indent}:` : str
   }
 
   if (keyCommentDone) keyComment = null

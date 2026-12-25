@@ -1,6 +1,7 @@
 import type { Document } from '../doc/Document.ts'
-import { isNode } from '../nodes/identity.ts'
+import { isCollection, isNode, isPair } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
+import type { Pair } from '../nodes/Pair.ts'
 import type { ToStringOptions } from '../options.ts'
 import {
   createStringifyContext,
@@ -44,6 +45,11 @@ export function stringifyDocument(
       }
       // top-level block scalars need to be indented if followed by a comment
       ctx.forceBlockIndent = !!doc.comment
+      if (
+        doc.comment &&
+        (!doc.directives?.docEnd || doc.comment.includes('\n'))
+      )
+        ctx.pairBeforeComment = findLastPair(doc.contents)
       contentComment = doc.contents.comment
     }
     let body = stringify(
@@ -77,8 +83,10 @@ export function stringifyDocument(
   }
   if (doc.directives?.docEnd) {
     if (doc.comment) {
-      const cs = commentString(doc.comment)
+      let cs = commentString(doc.comment)
       if (cs.includes('\n')) {
+        // A block scalar would keep the empty lines as a part of its value
+        if (chompKeep) cs = cs.replace(/^\n+/, '')
         // After the marker, the lines would belong to the next document
         lines.push(indentComment(cs, ''))
         lines.push('...')
@@ -100,4 +108,14 @@ export function stringifyDocument(
     }
   }
   return lines.join('\n') + '\n'
+}
+
+function findLastPair(node: unknown): Pair | undefined {
+  let last: Pair | undefined
+  while (isCollection(node) && !node.flow) {
+    const item: unknown = node.items[node.items.length - 1]
+    last = isPair(item) ? item : undefined
+    node = last ? last.value : item
+  }
+  return last
 }

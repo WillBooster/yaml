@@ -627,6 +627,29 @@ test.each(['-', '- a', 'a:', 'a: 1', 'x', '|\n  x', '[ a ]'])(
   }
 );
 
+test.each(['|+\n  x\n\n...\n', 'a: |+\n  x\n\n...\n', '- |+\n  x\n\n...\n'])(
+  'a comment that starts with an empty line does not change the block scalar in %j',
+  (source) => {
+    const doc = YAML.parseDocument(source);
+    doc.comment = '\n first\n second';
+    expect(YAML.parse(doc.toString())).toEqual(doc.toJS());
+  }
+);
+
+test.each(['? a:\n', 'x:\n  ? - a\n', '- ? a: 1\n', '?\n', '? &a\n', '? |+\n  t\n\n', '? - ? a: 1\n'])(
+  'a document comment stays out of the last key of %j',
+  (source) => {
+    for (const end of ['', '...\n']) {
+      const doc = YAML.parseDocument(source + end, { logLevel: 'silent' });
+      doc.comment = ' first\n second';
+      const newDoc = YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
+      expect(newDoc.toJS()).toEqual(doc.toJS());
+      expect(newDoc.comment).toBe(doc.comment);
+      expect(newDoc.toString()).toBe(doc.toString());
+    }
+  }
+);
+
 test('an empty line between comments before an end marker stays', () => {
   const source = '- a\n# first\n\n# second\n...\n';
   expect(YAML.parseDocument(source).toString()).toBe(source);
