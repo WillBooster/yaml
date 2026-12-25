@@ -14,7 +14,7 @@ export class YAMLOMap extends YAMLSeq {
   constructor(schema?: Schema) {
     super(schema)
     this.tag = YAMLOMap.tag
-    bindMapMethods(this)
+    for (const name of mapMethods) bindMapMethod(this, name)
   }
 
   declare add: typeof YAMLMap.prototype.add
@@ -25,7 +25,9 @@ export class YAMLOMap extends YAMLSeq {
 
   clone(schema?: Schema): YAMLOMap {
     const copy = super.clone(schema) as YAMLOMap
-    bindMapMethods(copy)
+    // Users may have replaced some of the methods
+    for (const name of mapMethods)
+      if (boundMethods.has(copy[name])) bindMapMethod(copy, name)
     return copy
   }
 
@@ -64,13 +66,13 @@ export class YAMLOMap extends YAMLSeq {
   }
 }
 
-function bindMapMethods(omap: YAMLOMap) {
-  const { add, delete: del, get, has, set } = YAMLMap.prototype
-  omap.add = add.bind(omap)
-  omap.delete = del.bind(omap)
-  omap.get = get.bind(omap) as typeof get
-  omap.has = has.bind(omap)
-  omap.set = set.bind(omap)
+const mapMethods = ['add', 'delete', 'get', 'has', 'set'] as const
+const boundMethods = new WeakSet<object>()
+
+function bindMapMethod(omap: YAMLOMap, name: (typeof mapMethods)[number]) {
+  const method = (YAMLMap.prototype[name] as () => unknown).bind(omap)
+  boundMethods.add(method)
+  ;(omap as unknown as Record<string, unknown>)[name] = method
 }
 
 export const omap: CollectionTag = {

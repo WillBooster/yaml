@@ -218,6 +218,15 @@ describe('YAML 1.1', () => {
     expect(document.getIn(['c', 'd'])).toBe(3);
   });
 
+  test('a clone of an ordered map keeps the methods that users have replaced', () => {
+    const document = YAML.parseDocument<YAML.YAMLMap>('!!omap\n- a: 1\n', { version: '1.1' });
+    assert(document.contents);
+    document.contents.has = (): boolean => false;
+    const clone = document.clone();
+    clone.set('b', 2);
+    expect([clone.has('a'), clone.get('b'), document.get('b')]).toEqual([false, 2, undefined]);
+  });
+
   test('the methods of an ordered map work without the object', () => {
     const { contents } = YAML.parseDocument<YAML.YAMLMap>('!!omap\n- a: 1\n', { version: '1.1' });
     const { get, set } = contents!;
