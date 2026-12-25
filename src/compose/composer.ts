@@ -8,10 +8,9 @@ import type {
   ParseOptions,
   SchemaOptions
 } from '../options.ts'
-import type { Token } from '../parse/cst.ts'
-import { composeDoc, getFirstLineNode } from './compose-doc.ts'
+import type { SourceToken, Token } from '../parse/cst.ts'
+import { composeDoc, getFirstLineNode, prependComment } from './compose-doc.ts'
 import { resolveEnd } from './resolve-end.ts'
-import { prependComment } from './split-comment.ts'
 
 type ErrorSource =
   number | [number, number] | Range | { offset: number; source?: string }
@@ -101,26 +100,33 @@ export class Composer<
     else this.errors.push(new YAMLParseError(pos, code, message))
   }
 
-  private decorate(doc: Document.Parsed<Contents, Strict>, afterDoc: boolean) {
+  /** @param start - The tokens before the contents of `doc`, or `null` after it */
+  private decorate(
+    doc: Document.Parsed<Contents, Strict>,
+    start: SourceToken[] | null
+  ) {
     const { comment, afterEmptyLine, startsWithEmptyLine } = parsePrelude(
       this.prelude
     )
     //console.log({ dc: doc.comment, prelude, comment })
     if (comment) {
       const dc = doc.contents
-      if (afterDoc) {
+      if (!start) {
         const separator = startsWithEmptyLine ? '\n\n' : '\n'
         doc.comment = doc.comment ? doc.comment + separator + comment : comment
       } else if (afterEmptyLine || doc.directives.docStart || !dc) {
         doc.commentBefore = comment
       } else {
         // Before a tag or anchor, the comment can't be that of the first item
-        const node = dc.tag || dc.anchor ? dc : getFirstLineNode(dc)
-        prependComment(node, comment)
+        const hasProps = dc.tag || dc.anchor
+        // As elsewhere, the source has priority over the comment of a custom tag
+        if (hasProps && !start.some(({ type }) => type === 'comment'))
+          dc.commentBefore = undefined
+        prependComment(hasProps ? dc : getFirstLineNode(dc), comment)
       }
     }
 
-    if (afterDoc) {
+    if (!start) {
       for (let i = 0; i < this.errors.length; ++i)
         doc.errors.push(this.errors[i])
       for (let i = 0; i < this.warnings.length; ++i)
@@ -198,7 +204,7 @@ export class Composer<
             'MISSING_CHAR',
             'Missing directives-end/doc-start indicator line'
           )
-        this.decorate(doc, false)
+        this.decorate(doc, token.start)
         if (this.doc) yield this.doc
         this.doc = doc
         this.atDirectives = false
@@ -239,7 +245,7 @@ export class Composer<
           this.doc.options.strict,
           this.onError
         )
-        this.decorate(this.doc, true)
+        this.decorate(this.doc, null)
         if (end.comment) {
           const dc = this.doc.comment
           this.doc.comment = dc ? `${dc}\n${end.comment}` : end.comment
@@ -275,7 +281,7 @@ export class Composer<
         'Missing directives-end indicator line'
       )
     if (this.doc) {
-      this.decorate(this.doc, true)
+      this.decorate(this.doc, null)
       yield this.doc
       this.doc = null
     } else if (forceDoc) {
@@ -285,7 +291,7 @@ export class Composer<
         Strict
       >
       doc.range = [0, endOffset, endOffset]
-      this.decorate(doc, false)
+      this.decorate(doc, [])
       yield doc
     }
   }

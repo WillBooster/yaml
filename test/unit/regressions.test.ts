@@ -1456,25 +1456,30 @@ test('a document comment adds no pair to the text of a custom pair', () => {
   expect(res.comment).toBe(doc.comment);
 });
 
-test.each(['!t\n# x\n- a\n', '# x\n!t\n- a\n', 'k: !t\n  # x\n  - a\n'])(
-  'the comment and empty line that a custom tag sets are kept in %j',
-  (source) => {
-    const tag = {
-      tag: '!t',
-      collection: 'seq',
-      resolve(node: YAML.YAMLMap | YAML.YAMLSeq) {
-        node.commentBefore = ' custom';
-        node.spaceBefore = true;
-        return node;
-      },
-    } as const;
-    const { contents } = YAML.parseDocument(source, { customTags: [tag] });
-    const node = YAML.isMap(contents) ? contents.get('k', true) : contents;
-    assert(YAML.isNode(node));
-    expect(node.commentBefore).toMatch(/(?:^|\n) custom$/);
-    expect(node.spaceBefore).toBe(true);
-  }
-);
+test.each([
+  '!t\n- a\n',
+  '!t\n# x\n- a\n',
+  '# x\n!t\n- a\n',
+  '!t\n\n# x\n- a\n',
+  '!t\n# x\n[a]\n',
+  'k: !t\n  # x\n  - a\n',
+])('the empty line that a custom tag sets is kept, and its comment is not repeated, in %j', (source) => {
+  const tag = {
+    tag: '!t',
+    collection: 'seq',
+    resolve(node: YAML.YAMLMap | YAML.YAMLSeq) {
+      node.commentBefore = ' custom';
+      node.spaceBefore = true;
+      return node;
+    },
+  } as const;
+  const doc = YAML.parseDocument(source, { customTags: [tag] });
+  const node = YAML.isMap(doc.contents) ? doc.contents.get('k', true) : doc.contents;
+  assert(YAML.isNode(node));
+  expect(node.spaceBefore).toBe(true);
+  const text = doc.toString();
+  expect(YAML.parseDocument(text, { customTags: [tag] }).toString()).toBe(text);
+});
 
 test('the properties of an empty key are not those of its mapping', () => {
   const options = { mapAsMap: true };

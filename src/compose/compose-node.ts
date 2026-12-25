@@ -10,7 +10,6 @@ import { composeScalar } from './compose-scalar.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveEnd } from './resolve-end.ts'
 import { emptyScalarPosition } from './util-empty-scalar-position.ts'
-import { prependComment } from './split-comment.ts'
 
 export interface ComposeContext {
   atKey: boolean
@@ -103,8 +102,7 @@ export function composeNode(
   if (spaceBefore) node.spaceBefore = true
   if (comment) {
     if (token.type === 'scalar' && token.source === '') node.comment = comment
-    // Custom tags may have set a comment of their own
-    else prependComment(node, comment)
+    else node.commentBefore = comment
   }
   // @ts-expect-error Type checking misses meaning of isSrcToken
   if (ctx.options.keepSourceTokens && isSrcToken) node.srcToken = token
