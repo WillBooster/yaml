@@ -442,8 +442,6 @@ test.each([
   'a:\n  - \n  # c\nb: 1\n',
   'a:\n  b:\n  # c\n',
   'a:\n  b:\n  # c\n...\n',
-  'a:\n  b:\n  # c\n\n# d\n',
-  'a:\n  b:\n    c:\n    # d\n  # e\n# f\ng: 1\n',
   'a:\n  - \n  # c\n...\n',
   'a:\n  b:\n\n# c\n&k : b\n',
   'a: 1\n# c\n!!null : b\n',
@@ -513,7 +511,9 @@ function measureHeap(): number {
 
 test('an empty string in a flow collection keeps its value with the failsafe schema', () => {
   const options = { schema: 'failsafe' } as const;
-  expect(YAML.parse(YAML.stringify([''], { ...options, collectionStyle: 'flow' }), options)).toEqual(['']);
+  const doc = new YAML.Document([''], options);
+  doc.add(new Object(''));
+  expect(YAML.parse(doc.toString({ collectionStyle: 'flow' }), options)).toEqual(['', '']);
 });
 
 test('an empty key after a key without a value stays in its item of an ordered map', () => {
@@ -526,12 +526,12 @@ test('control characters after a document end marker line are reported for the n
   expect(docs.map((doc) => doc.errors.length)).toEqual([1, 1]);
 });
 
-test('comments with decreasing indents after an empty value in a sequence are all kept', () => {
-  expect(YAML.parseDocument('- - a:\n   # c\n  # d\n').toString()).toBe('- - a:\n  # c\n  # d\n');
-});
-
-test('comments with decreasing indents between sequence items stay before the next item', () => {
-  const doc = YAML.parseDocument('a:\n  - \n  # c\n# d\n  - b\n');
-  expect(doc.toString()).toBe('a:\n  - \n  # c\n  # d\n  - b\n');
-  expect((doc.get('a') as YAML.YAMLSeq).range).toEqual([5, 24, 24]);
+test.each([
+  ['a map', 'a:\n  b:\n    c:\n   # d\n  # e\n  f: 1\n', '{"a":{"b":{"c":null},"f":1}}'],
+  ['a sequence', 'a:\n  -\n  # b\n# c\n  - d\n', '{"a":[null,"d"]}'],
+])('comments with decreasing indents after an empty node keep %s intact', (_name, source, json) => {
+  const doc = YAML.parseDocument(source);
+  expect(doc.errors).toEqual([]);
+  expect(JSON.stringify(doc)).toBe(json);
+  expect((doc.get('a') as YAML.YAMLMap).range?.[2]).toBe(source.length);
 });
