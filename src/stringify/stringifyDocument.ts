@@ -1,5 +1,5 @@
 import type { Document } from '../doc/Document.ts'
-import { isNode, isScalar } from '../nodes/identity.ts'
+import { isNode } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
 import type { BlockScalar, Token } from '../parse/cst.ts'
@@ -96,13 +96,16 @@ export function stringifyDocument(
   }
   if (!comment) return lines.join('\n') + '\n'
 
-  const isRootScalar = isScalar(doc.contents)
-  let end: TextEnd = ctx.textEnd?.source
-    ? getTextEnd(parseContents(ctx.textEnd.source), isRootScalar)
+  const { isRoot = false, source: endSource } = ctx.textEnd ?? {}
+  let end: TextEnd = endSource
+    ? getTextEnd(parseContents(endSource), isRoot)
     : 'closed'
-  if (ctx.emptyNode === doc.contents) end = 'empty'
   // The comment would be that of the empty node
-  if (hasMarker && isRootScalar && end === 'empty') end = 'open'
+  if (
+    hasMarker &&
+    (ctx.emptyNode === doc.contents || (isRoot && end === 'empty'))
+  )
+    end = 'open'
   if (end === 'open') {
     const text = footer || commentString(comment)
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))

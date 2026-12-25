@@ -34,7 +34,7 @@ export type StringifyContext = {
    * part of it: a key without a value indicator, with its `?`, or a node that
    * custom code has written. Tracked if the document has a comment.
    */
-  textEnd?: { source: string | undefined }
+  textEnd?: { isRoot?: boolean; source: string | undefined }
   indent: string
   indentStep: string
   indentAtStart?: number
@@ -214,8 +214,10 @@ export function stringify(
         ? stringifyString(node, ctx, onComment, onChompKeep)
         : node.toString(ctx, onComment, onChompKeep)
   ctx.emptyNode = str === '' ? node : undefined
-  if (ctx.textEnd && hasCustomWriter(tagObj, node))
+  if (ctx.textEnd && hasCustomWriter(tagObj, node)) {
+    ctx.textEnd.isRoot = node === ctx.doc.contents
     ctx.textEnd.source = ctx.indent + str
+  }
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['
     ? `${props} ${str}`

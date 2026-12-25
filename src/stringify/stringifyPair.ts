@@ -79,7 +79,10 @@ export function stringifyPair(
     }
   } else if ((allNullValues && !simpleKeys) || (value == null && explicitKey)) {
     str = `? ${str}`
-    if (ctx.textEnd) ctx.textEnd.source = indent + str
+    if (ctx.textEnd) {
+      ctx.textEnd.isRoot = false
+      ctx.textEnd.source = indent + str
+    }
     if (keyComment && !keyCommentDone) {
       str += lineComment(str, ctx.indent, commentString(keyComment))
     } else if (chompKeep && onChompKeep) onChompKeep()

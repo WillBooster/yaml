@@ -917,7 +917,7 @@ test('a document comment stays out of an open key that a tag writes', () => {
   }
 });
 
-test.each(['? - a', '- ? - a', 'a: 1\n? a: 1', 'a: 1'])(
+test.each(['? - a', '- ? - a', 'a: 1\n? a: 1', 'a: 1', '|-\na', '>-\na', '# x', ''])(
   'a document comment stays out of a collection that writes itself as %j',
   (text) => {
     class CustomMap extends YAML.YAMLMap {
