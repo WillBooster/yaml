@@ -934,6 +934,62 @@ test.each(['? - a', '- ? - a', 'a: 1\n? a: 1', 'a: 1', '|-\na', '>-\na', '# x', 
   }
 );
 
+test.each(['', '...\n'])('a document comment stays out of replaced contents before %j', (end) => {
+  for (const value of ['a\nb\n', '\n', '', 'a', undefined, false, 0, ['a'], { a: 'b\n\n' }]) {
+    const doc = YAML.parseDocument(`old\n${end}`);
+    doc.setIn([], value);
+    doc.comment = ' first\n last';
+    for (const defaultStringType of ['PLAIN', 'BLOCK_LITERAL'] as const) {
+      const text = doc.toString({ defaultStringType });
+      const newDoc = YAML.parseDocument(text);
+      expect(newDoc.toJS() ?? undefined).toEqual(value);
+      expect(newDoc.comment).toBe(' first\n last');
+      if (end) expect(YAML.parseAllDocuments(`${text}---\nnext\n`)[1]?.commentBefore).toBeFalsy();
+    }
+  }
+});
+
+test.each(['', '...\n'])('replaced contents are written by the tag that converts them before %j', (end) => {
+  class Token {
+    name: string;
+    constructor(name: string) {
+      this.name = name;
+    }
+  }
+  const customTags: YAML.ScalarTag[] = [
+    {
+      tag: '!token',
+      default: true,
+      identify: (value) => value instanceof Token,
+      test: /^TOKEN_[A-Z]+$/,
+      resolve: (text) => new Token(text.slice('TOKEN_'.length)),
+      createNode: (_, value) => new YAML.Scalar((value as Token).name),
+      stringify: ({ value }) => `TOKEN_${String(value)}`,
+    },
+  ];
+  const doc = YAML.parseDocument(`old\n${end}`, { customTags });
+  doc.setIn([], new Token('YES'));
+  expect(doc.toString()).toBe(`TOKEN_YES\n${end}`);
+  doc.comment = ' first\n last';
+  const newDoc = YAML.parseDocument(doc.toString(), { customTags });
+  expect(newDoc.toJS()).toEqual(new Token('YES'));
+  expect(newDoc.comment).toBe(doc.comment);
+});
+
+test.each(['', '# node'])('a document comment stays out of a replaced empty string that a tag writes as %j', (text) => {
+  for (const end of ['', '...\n']) {
+    const doc = YAML.parseDocument(`old\n${end}`, {
+      customTags: (tags) => [
+        ...tags.filter((tag) => typeof tag === 'string' || tag.tag !== 'tag:yaml.org,2002:str'),
+        { tag: '!empty', identify: (value) => value === '', resolve: String, stringify: () => text },
+      ],
+    });
+    doc.setIn([], '');
+    doc.comment = ' first\n last';
+    expect(YAML.parseDocument(doc.toString(), { logLevel: 'silent' }).comment).toBe(doc.comment);
+  }
+});
+
 test('a document comment stays out of a root block scalar that a tag writes', () => {
   const texts = [
     '| # x\na',

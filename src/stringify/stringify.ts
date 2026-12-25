@@ -182,6 +182,7 @@ export function stringify(
   onChompKeep?: () => void
 ): string {
   if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
+  const isRoot = ctx.textEnd?.root === item
   if (ctx.textEnd) ctx.textEnd.source = undefined
   if (isAlias(item)) {
     if (ctx.doc.directives) return item.toString(ctx)
@@ -215,7 +216,7 @@ export function stringify(
         : node.toString(ctx, onComment, onChompKeep)
   ctx.emptyNode = str === '' ? node : undefined
   if (ctx.textEnd && hasCustomWriter(tagObj, node)) {
-    ctx.textEnd.isRoot = node === ctx.textEnd.root
+    ctx.textEnd.isRoot = isRoot
     ctx.textEnd.source = ctx.indent + str
   }
   if (!props) return str

@@ -37,11 +37,8 @@ export function stringifyDocument(
   const { commentString } = ctx.options
   // Custom code may change the document while it is written
   const { comment } = doc
-  // Users may set the contents to any value
-  const contents =
-    isNode(doc.contents) || isPair(doc.contents)
-      ? doc.contents
-      : doc.createNode(doc.contents)
+  // Users may set the contents to any value, which `stringify()` converts
+  const contents: unknown = doc.contents
   if (comment) ctx.textEnd = { root: contents, source: undefined }
 
   if (doc.commentBefore) {
@@ -53,46 +50,41 @@ export function stringifyDocument(
   const contentsAt = lines.length
   let chompKeep = false
   let contentComment = null
-  let body = ''
-  if (doc.contents) {
-    if (isNode(contents)) {
-      if (contents.commentBefore) {
-        const cs = commentString(contents.commentBefore)
-        lines.push(indentComment(cs, ''))
-      }
-      // top-level block scalars need to be indented if followed by a comment
-      ctx.forceBlockIndent = !!comment
-      contentComment = contents.comment
+  if (isNode(contents)) {
+    if (contents.commentBefore) {
+      const cs = commentString(contents.commentBefore)
+      lines.push(indentComment(cs, ''))
     }
-    body = stringify(
-      contents,
-      ctx,
-      () => (contentComment = null),
-      () => (chompKeep = true)
-    )
-    if (contentComment) {
-      const cs = commentString(contentComment)
-      body = body ? body + lineComment(body, '', cs) : indentComment(cs, '')
-      chompKeep = false
-    }
-    if (
-      isNode(contents) &&
-      contents.spaceBefore &&
-      hasDirectives &&
-      (body || lines.length > contentsAt)
-    )
-      lines.splice(contentsAt, 0, '')
-    if (
-      (body[0] === '|' || body[0] === '>') &&
-      lines[lines.length - 1] === '---'
-    ) {
-      // Top-level block scalars with a preceding doc marker ought to use the
-      // same line for their header.
-      lines[lines.length - 1] = `--- ${body}`
-    } else if (body || lines[lines.length - 1] !== '') lines.push(body)
-  } else {
-    lines.push(stringify(contents, ctx))
+    contentComment = contents.comment
   }
+  // top-level block scalars need to be indented if followed by a comment
+  ctx.forceBlockIndent = !!comment
+  let body = stringify(
+    contents,
+    ctx,
+    () => (contentComment = null),
+    () => (chompKeep = true)
+  )
+  if (contentComment) {
+    const cs = commentString(contentComment)
+    body = body ? body + lineComment(body, '', cs) : indentComment(cs, '')
+    chompKeep = false
+  }
+  if (
+    isNode(contents) &&
+    contents.spaceBefore &&
+    hasDirectives &&
+    (body || lines.length > contentsAt)
+  )
+    lines.splice(contentsAt, 0, '')
+  if (
+    (body[0] === '|' || body[0] === '>') &&
+    lines[lines.length - 1] === '---'
+  ) {
+    // Top-level block scalars with a preceding doc marker ought to use the
+    // same line for their header.
+    lines[lines.length - 1] = `--- ${body}`
+  } else if (body || lines[lines.length - 1] !== '') lines.push(body)
   const hasMarker = !!doc.directives?.docEnd
   const footer = hasMarker && comment ? commentString(comment) : ''
   if (hasMarker && !/[\r\n]/.test(footer)) {
@@ -108,7 +100,7 @@ export function stringifyDocument(
   // The comment would be that of the empty node
   if (
     (hasMarker || body) &&
-    (ctx.emptyNode === contents || (isRoot && end === 'empty'))
+    ((ctx.emptyNode && !isPair(contents)) || (isRoot && end === 'empty'))
   )
     end = 'open'
   if (end === 'open') {
