@@ -1025,6 +1025,45 @@ test.each(['', '...\n'])('a document comment stays out of a replaced NaN that a 
   expect([newDoc.toJS(), newDoc.comment]).toEqual(['a', doc.comment]);
 });
 
+test.each(['str', 'bool'])('a custom !!%s tag writes the collection that it creates', (name) => {
+  class Name {
+    name: string;
+    constructor(name: string) {
+      this.name = name;
+    }
+  }
+  const tag = `tag:yaml.org,2002:${name}`;
+  const customTag: YAML.ScalarTag = {
+    tag,
+    identify: (value) => value instanceof Name,
+    createNode: (schema, value) => {
+      const map = new YAML.YAMLMap(schema);
+      map.set('name', (value as Name).name);
+      return map;
+    },
+    resolve: (text) => ({ name: text }),
+    stringify: (node) => String((node as unknown as YAML.YAMLMap).get('name')),
+  };
+  const doc = new YAML.Document(new Name('alice'), {
+    customTags: (tags) => [...tags.filter((t) => typeof t === 'string' || t.tag !== tag), customTag],
+  });
+  expect(doc.toString()).toBe(`!!${name}\nalice\n`);
+});
+
+test.each(['?', '? &key'])(
+  'a document comment needs no marker after a flow collection that ends with a custom %j',
+  (text) => {
+    const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => text }];
+    for (const [start, end] of ['[]', '{}'] as const) {
+      const doc = YAML.parseDocument(`${start} !a x ${end}`, { customTags });
+      const item = (doc.contents as unknown as YAML.YAMLSeq).items[0];
+      (YAML.isPair(item) ? (item.key as YAML.Scalar) : (item as YAML.Scalar)).tag = '!a';
+      doc.comment = ' first\n last';
+      expect(doc.toString({ directives: false })).toMatch(/[\]}]\n\n# first\n# last\n$/);
+    }
+  }
+);
+
 test('a document comment stays out of a root block scalar that a tag writes', () => {
   const texts = [
     '| # x\na',

@@ -114,7 +114,8 @@ function getTagObject(tags: Array<ScalarTag | CollectionTag>, item: Node) {
         t.tag === item.tag &&
         (t.collection ||
           !isCollection(item) ||
-          !t.tag.startsWith('tag:yaml.org,2002:'))
+          !t.tag.startsWith('tag:yaml.org,2002:') ||
+          hasCustomWriter(t, item))
     )
     // Resolvers of users may return strings that differ from their source
     const isUnresolved =

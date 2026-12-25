@@ -170,6 +170,9 @@ function stringifyFlowCollection(
     linesAtValue = lines.length
   }
 
+  // Nothing after the closing character can be a part of the last item
+  if (ctx.textEnd) ctx.textEnd.source = undefined
+
   const { start, end } = flowChars
   if (lines.length === 0) {
     return start + end
