@@ -558,6 +558,19 @@ test.each([
   expect(YAML.parse(doc.toString(), options)).toBe(source.split(' ')[1]);
 });
 
+test('a custom tag that replaces a built-in one stringifies the strings that it returns', () => {
+  const binary: YAML.ScalarTag = {
+    tag: 'tag:yaml.org,2002:binary',
+    default: true,
+    test: /^base64:/,
+    resolve: (source) => atob(source.slice('base64:'.length)),
+    stringify: ({ value }) => `base64:${btoa(value as string)}`,
+  };
+  const doc = YAML.parseDocument('!!binary base64:SGVsbG8=\n', { customTags: [binary] });
+  expect(doc.toJS()).toBe('Hello');
+  expect(doc.toString()).toBe('!!binary base64:SGVsbG8=\n');
+});
+
 test.each([
   ['sequences', '- ', '\n- b\n'],
   ['explicit keys', '? ', '\n? b\n'],

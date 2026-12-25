@@ -25,6 +25,11 @@ const schemas = new Map<string, Array<CollectionTag | ScalarTag>>([
   ['yaml-1.1', yaml11]
 ])
 
+/** Does not include tags of users that replace built-in ones. */
+export const builtinTags: ReadonlySet<CollectionTag | ScalarTag> = new Set(
+  Array.from(schemas.values()).flat()
+)
+
 // Users may replace the test of a built-in tag
 const builtinTests = new Set(
   [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
