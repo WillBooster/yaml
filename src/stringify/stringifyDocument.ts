@@ -2,6 +2,7 @@ import type { Document } from '../doc/Document.ts'
 import { isNode, isPair } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
+import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import type { BlockScalar, Token } from '../parse/cst.ts'
 import { Parser } from '../parse/parser.ts'
 import {
@@ -37,8 +38,12 @@ export function stringifyDocument(
   const { commentString } = ctx.options
   // Custom code may change the document while it is written
   const { comment } = doc
-  // Users may set the contents to any value, which `stringify()` converts
-  const contents: unknown = doc.contents
+  // Users may set the contents to any value
+  let rootTag: CollectionTag | ScalarTag | undefined
+  const contents =
+    isNode(doc.contents) || isPair(doc.contents)
+      ? doc.contents
+      : doc.createNode(doc.contents, { onTagObj: tag => (rootTag = tag) })
   if (comment) ctx.textEnd = { root: contents, source: undefined }
 
   if (doc.commentBefore) {
@@ -63,7 +68,8 @@ export function stringifyDocument(
     contents,
     ctx,
     () => (contentComment = null),
-    () => (chompKeep = true)
+    () => (chompKeep = true),
+    rootTag
   )
   if (contentComment) {
     const cs = commentString(contentComment)

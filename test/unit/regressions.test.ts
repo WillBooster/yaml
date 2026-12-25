@@ -990,6 +990,41 @@ test.each(['', '# node'])('a document comment stays out of a replaced empty stri
   }
 });
 
+test.each(['', '...\n'])(
+  'replaced contents keep the comments and spacing of the node that a tag creates before %j',
+  (end) => {
+    class Token {}
+    const customTags: YAML.ScalarTag[] = [
+      {
+        tag: '!token',
+        identify: (value) => value instanceof Token,
+        resolve: String,
+        createNode: () =>
+          Object.assign(new YAML.Scalar('value'), { commentBefore: ' heading', comment: ' inline', spaceBefore: true }),
+      },
+    ];
+    const doc = YAML.parseDocument(`---\nold\n${end}`, { customTags });
+    doc.setIn([], new Token());
+    doc.comment = ' first\n last';
+    const text = doc.toString();
+    expect(text).toMatch(/^---\n\n# heading\n!token value # inline\n/);
+    expect(YAML.parseDocument(text, { customTags }).comment).toBe(doc.comment);
+  }
+);
+
+test.each(['', '...\n'])('a document comment stays out of a replaced NaN that a tag writes before %j', (end) => {
+  const doc = YAML.parseDocument(`old\n${end}`, {
+    customTags: (tags) => [
+      { tag: '!nan', identify: Number.isNaN, resolve: () => Number.NaN, stringify: () => '|-\na' },
+      ...tags,
+    ],
+  });
+  doc.setIn([], Number.NaN);
+  doc.comment = ' first\n last';
+  const newDoc = YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
+  expect([newDoc.toJS(), newDoc.comment]).toEqual(['a', doc.comment]);
+});
+
 test('a document comment stays out of a root block scalar that a tag writes', () => {
   const texts = [
     '| # x\na',

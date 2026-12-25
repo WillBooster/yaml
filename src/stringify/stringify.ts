@@ -179,7 +179,9 @@ export function stringify(
   item: unknown,
   ctx: StringifyContext,
   onComment?: () => void,
-  onChompKeep?: () => void
+  onChompKeep?: () => void,
+  /** Tag that has created `item`, if known */
+  tagObj?: ScalarTag | CollectionTag
 ): string {
   if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
   const isRoot = ctx.textEnd?.root === item
@@ -198,7 +200,6 @@ export function stringify(
     }
   }
 
-  let tagObj: ScalarTag | CollectionTag | undefined = undefined
   const node = isNode(item)
     ? item
     : ctx.doc.createNode(item, { onTagObj: o => (tagObj = o) })
