@@ -538,3 +538,22 @@ test.each([
   expect(JSON.stringify(doc)).toBe(json);
   expect((doc.get('a') as YAML.YAMLMap).range?.[2]).toBe(source.length);
 });
+
+test('error messages quote only a part of a long token', () => {
+  const handle = `!${'x'.repeat(100_000)}!`;
+  const doc = YAML.parseDocument(`%TAG ${handle} !a\n%TAG ${handle} !b\n---\n- ${handle}\n`);
+  expect(doc.errors.map((error) => error.code)).toContain('BAD_DIRECTIVE');
+  for (const { message } of [...doc.errors, ...doc.warnings]) expect(message.length).toBeLessThan(1500);
+});
+
+test.each([
+  ['!!float 61e9540', '1.1'],
+  ['!!int x1', '1.2'],
+  ['!!null a', '1.2'],
+  ['!!bool a', '1.2'],
+  ['!!timestamp a', '1.1'],
+] as const)('the value of %s, which its tag can not resolve, is kept', (source, version) => {
+  const options = { logLevel: 'silent', version } as const;
+  const doc = YAML.parseDocument(source, options);
+  expect(YAML.parse(doc.toString(), options)).toBe(source.split(' ')[1]);
+});

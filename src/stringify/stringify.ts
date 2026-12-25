@@ -106,7 +106,17 @@ function getTagObject(tags: Array<ScalarTag | CollectionTag>, item: Node) {
           !isCollection(item) ||
           !t.tag.startsWith('tag:yaml.org,2002:'))
     )
-    if (match.length > 0)
+    // Tags such as !!int leave a string that they can't resolve as it is
+    const isUnresolved =
+      isScalar(item) &&
+      typeof item.value === 'string' &&
+      match.every(
+        t =>
+          t.default === true &&
+          t.tag.startsWith('tag:yaml.org,2002:') &&
+          t.test?.test(item.value as string) === false
+      )
+    if (match.length > 0 && !isUnresolved)
       return match.find(t => t.format === (item as Scalar).format) ?? match[0]
   }
 

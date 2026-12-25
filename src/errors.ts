@@ -1,3 +1,4 @@
+import { CHUNK_LENGTH, copyString } from './parse/lexer.ts'
 import type { LineCounter } from './parse/line-counter.ts'
 
 export type ErrorCode =
@@ -43,7 +44,11 @@ export class YAMLError extends Error {
     super()
     this.name = name
     this.code = code
-    this.message = message
+    // The message may quote a tag, for example, of any length
+    this.message =
+      message.length > CHUNK_LENGTH
+        ? copyString(message.slice(0, CHUNK_LENGTH - 1)) + '…'
+        : message
     this.pos = pos
   }
 }
