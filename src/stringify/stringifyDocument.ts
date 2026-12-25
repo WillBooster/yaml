@@ -147,6 +147,7 @@ const isNullInSet = (value: unknown, { tag }: Collection) =>
 function getScalarKind({ source, type, value }: Scalar) {
   if ((value == null && !source) || (value === '' && type === 'PLAIN'))
     return 'open'
+  if (type === 'QUOTE_DOUBLE' || type === 'QUOTE_SINGLE') return 'none'
   return type === 'BLOCK_FOLDED' ||
     type === 'BLOCK_LITERAL' ||
     (typeof value === 'string' && value.includes('\n'))
