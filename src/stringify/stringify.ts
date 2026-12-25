@@ -16,12 +16,6 @@ import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
 
-/**
- * After a key without a value indicator, a comment may be read as a part of it: always if it is `open`, and only without
- * an empty line between them if it is a `block scalar`.
- */
-export type TextEndKind = 'closed' | 'block scalar key' | 'open key'
-
 export type StringifyContext = {
   actualString?: boolean
   allNullValues?: boolean
@@ -31,12 +25,11 @@ export type StringifyContext = {
   doc: Document
   forceBlockIndent?: boolean
   implicitKey?: boolean
-  /** How the text written so far ends, tracked if the document has a comment */
-  textEnd?: {
-    kind: TextEndKind
-    /** The last written node without its properties */
-    content?: string | undefined
-  }
+  /**
+   * The key without a value indicator that ends the text written so far, with
+   * its `?`, tracked if the document has a comment
+   */
+  textEnd?: { key: string | undefined }
   indent: string
   indentStep: string
   indentAtStart?: number
@@ -184,10 +177,7 @@ export function stringify(
   onChompKeep?: () => void
 ): string {
   if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
-  if (ctx.textEnd) {
-    ctx.textEnd.kind = 'closed'
-    ctx.textEnd.content = undefined
-  }
+  if (ctx.textEnd) ctx.textEnd.key = undefined
   if (isAlias(item)) {
     if (ctx.doc.directives) return item.toString(ctx)
 
@@ -219,7 +209,6 @@ export function stringify(
         ? stringifyString(node, ctx, onComment, onChompKeep)
         : node.toString(ctx, onComment, onChompKeep)
   ctx.emptyNode = str === '' ? node : undefined
-  if (ctx.textEnd) ctx.textEnd.content = str
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['
     ? `${props} ${str}`

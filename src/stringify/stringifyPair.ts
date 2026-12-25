@@ -1,7 +1,7 @@
 import { isCollection, isNode, isScalar, isSeq } from '../nodes/identity.ts'
 import type { Pair } from '../nodes/Pair.ts'
 import { Scalar } from '../nodes/Scalar.ts'
-import type { StringifyContext, TextEndKind } from './stringify.ts'
+import type { StringifyContext } from './stringify.ts'
 import { stringify } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
 
@@ -76,9 +76,8 @@ export function stringifyPair(
       return str === '' ? '?' : explicitKey ? `? ${str}` : str
     }
   } else if ((allNullValues && !simpleKeys) || (value == null && explicitKey)) {
-    if (ctx.textEnd)
-      ctx.textEnd.kind = getKeyKind(ctx.textEnd.content, isKeyCollection)
     str = `? ${str}`
+    if (ctx.textEnd) ctx.textEnd.key = indent + str
     if (keyComment && !keyCommentDone) {
       str += lineComment(str, ctx.indent, commentString(keyComment))
     } else if (chompKeep && onChompKeep) onChompKeep()
@@ -181,20 +180,4 @@ export function stringifyPair(
   }
 
   return str
-}
-
-function getKeyKind(
-  content: string | undefined,
-  isCollection: boolean
-): TextEndKind {
-  if (content === undefined) return 'closed'
-  // Custom tags may write white space, comments, anchors, and tags first
-  const firstChar = content.replace(
-    /^(?:[ \t\r\n]|#[^\r\n]*|[&!][^ \t\r\n]*)+/,
-    ''
-  )[0]
-  if (isCollection)
-    return firstChar === '[' || firstChar === '{' ? 'closed' : 'open key'
-  if (!firstChar) return 'open key'
-  return firstChar === '|' || firstChar === '>' ? 'block scalar key' : 'closed'
 }

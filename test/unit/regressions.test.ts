@@ -839,6 +839,29 @@ test.each(['', '# note', ' # note', ' ', '\t', '&key', ' &key # note'])(
   }
 );
 
+test.each(['---\n...\n', '--- &x\n...\n', '--- !!str\n...\n'])('several comment lines after %j stay', (start) => {
+  const doc = YAML.parseDocument(`${start}# first\n# second\n`);
+  expect(doc.comment).toBe(' first\n second');
+  const newDoc = YAML.parseDocument(doc.toString());
+  expect(newDoc.comment).toBe(doc.comment);
+  expect(newDoc.toJS()).toEqual(doc.toJS());
+});
+
+test.each(['a: x', '- x', '[ x ]', '? x', '"x"'])(
+  'a document comment stays out of a key that a tag writes as %s',
+  (key) => {
+    const tag: YAML.ScalarTag = {
+      tag: '!a',
+      resolve: (value) => value,
+      stringify: (_, ctx) => `\n${ctx.indent}${key}`,
+    };
+    const options: YAML.SchemaOptions & YAML.DocumentOptions = { customTags: [tag], logLevel: 'silent' };
+    const doc = YAML.parseDocument('? !a x\n...\n', options);
+    doc.comment = ' first\n last';
+    expect(YAML.parseDocument(doc.toString(), options).comment).toBe(doc.comment);
+  }
+);
+
 test('an empty line between comments before an end marker stays', () => {
   const source = '- a\n# first\n\n# second\n...\n';
   expect(YAML.parseDocument(source).toString()).toBe(source);

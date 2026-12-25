@@ -1,13 +1,22 @@
 import type { Document } from '../doc/Document.ts'
-import { isNode } from '../nodes/identity.ts'
+import { isNode, isScalar } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
+import type { Token } from '../parse/cst.ts'
+import { Parser } from '../parse/parser.ts'
 import {
   createStringifyContext,
   stringify,
   type StringifyContext
 } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
+
+/**
+ * A comment after the text may be read as a part of its last node: always if
+ * the text ends `open`, and only without an empty line between them if it ends
+ * with a `block scalar` as a key.
+ */
+type TextEnd = 'closed' | 'block scalar' | 'open'
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -26,7 +35,7 @@ export function stringifyDocument(
 
   const ctx: StringifyContext = createStringifyContext(doc, options)
   const { commentString } = ctx.options
-  if (doc.comment) ctx.textEnd = { kind: 'closed' }
+  if (doc.comment) ctx.textEnd = { key: undefined }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -37,6 +46,7 @@ export function stringifyDocument(
   const contentsAt = lines.length
   let chompKeep = false
   let contentComment = null
+  let end: TextEnd = 'closed'
   if (doc.contents) {
     if (isNode(doc.contents)) {
       if (doc.contents.commentBefore) {
@@ -53,6 +63,7 @@ export function stringifyDocument(
       () => (contentComment = null),
       () => (chompKeep = true)
     )
+    if (doc.comment) end = getTextEnd(doc, body, ctx.textEnd?.key)
     if (contentComment) {
       const cs = commentString(contentComment)
       body = body ? body + lineComment(body, '', cs) : indentComment(cs, '')
@@ -76,18 +87,15 @@ export function stringifyDocument(
   } else {
     lines.push(stringify(doc.contents, ctx))
   }
-  const end = ctx.textEnd?.kind
-  const isKeyOpen =
-    end === 'open key' || (end === 'block scalar key' && chompKeep)
-  if (doc.directives?.docEnd || isKeyOpen) {
+  if (doc.directives?.docEnd || end === 'open') {
     const footer = doc.comment ? commentString(doc.comment) : ''
     if (!/[\r\n]/.test(footer)) {
       lines.push(footer ? `... ${footer}` : '...')
-    } else if (isKeyOpen) {
+    } else if (end === 'open') {
       lines.push('...', indentComment(footer, ''))
     } else {
       // After the marker, the lines would belong to the next document
-      if (end === 'block scalar key') lines.push('')
+      if (end === 'block scalar') lines.push('')
       pushFooter(lines, footer, chompKeep)
       lines.push('...')
     }
@@ -100,13 +108,48 @@ export function stringifyDocument(
       if (
         (!chompKeep || contentComment) &&
         last &&
-        (!last.endsWith('\n') || end === 'block scalar key')
+        (!last.endsWith('\n') || end === 'block scalar')
       )
         lines.push('')
       pushFooter(lines, commentString(dc), chompKeep)
     }
   }
   return lines.join('\n') + '\n'
+}
+
+function getTextEnd(
+  doc: Readonly<Document<Node, boolean>>,
+  body: string,
+  lastKey: string | undefined
+): TextEnd {
+  if (lastKey === undefined) {
+    const mayBeEmpty = doc.directives?.docEnd && isScalar(doc.contents)
+    return mayBeEmpty && !parseContents(body) ? 'open' : 'closed'
+  }
+  // Custom tags may write any YAML
+  const map = parseContents(lastKey)
+  const key =
+    map?.type === 'block-map' ? map.items[map.items.length - 1].key : undefined
+  switch (key?.type) {
+    case undefined:
+    case 'block-map':
+    case 'block-seq':
+      return 'open'
+    case 'block-scalar': {
+      const header = key.props.find(prop => prop.type === 'block-scalar-header')
+      return header && 'source' in header && header.source.includes('+')
+        ? 'open'
+        : 'block scalar'
+    }
+    default:
+      return 'closed'
+  }
+}
+
+function parseContents(source: string): Token | undefined {
+  for (const token of new Parser().parse(source))
+    if (token.type === 'document') return token.value
+  return undefined
 }
 
 function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
