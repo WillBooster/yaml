@@ -832,6 +832,7 @@ export class Parser {
             } else if (atMapIndent && includesToken(it.sep, 'map-value-ind')) {
               map.items.push({ start, key: null, sep: [this.sourceToken] })
             } else if (includesToken(it.sep, 'map-value-ind')) {
+              const start = getFirstKeyStartProps(it.sep)
               this.stack.push({
                 type: 'block-map',
                 offset: this.offset,
@@ -868,11 +869,15 @@ export class Parser {
             } else if (it.value || atNextItem) {
               map.items.push({ start, key: null, sep: [this.sourceToken] })
             } else if (includesToken(it.sep, 'map-value-ind')) {
+              // On the line of the outer key, they are those of the collection
+              const start = includesToken(it.sep, 'newline')
+                ? getFirstKeyStartProps(it.sep)
+                : []
               this.stack.push({
                 type: 'block-map',
                 offset: this.offset,
                 indent: this.indent,
-                items: [{ start: [], key: null, sep: [this.sourceToken] }]
+                items: [{ start, key: null, sep: [this.sourceToken] }]
               })
             } else {
               it.sep = addToken(it.sep, this.sourceToken)
