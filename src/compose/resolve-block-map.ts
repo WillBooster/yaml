@@ -34,6 +34,7 @@ export function resolveBlockMap(
     // key properties
     const keyProps = resolveProps(start, {
       indicator: 'explicit-key-ind',
+      inKey: ctx.inKey,
       next: key ?? sep?.[0],
       offset,
       onError,
@@ -41,7 +42,12 @@ export function resolveBlockMap(
       startOnNewline: true
     })
     const implicitKey = !keyProps.found
-    if (!implicitKey && keyProps.spaceBefore && map.items.length === 0) {
+    if (
+      !implicitKey &&
+      keyProps.spaceBefore &&
+      map.items.length === 0 &&
+      !ctx.inKey
+    ) {
       // An empty line before the first key is parsed as one before the map
       map.spaceBefore = true
       keyProps.spaceBefore = false

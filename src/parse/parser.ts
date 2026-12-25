@@ -813,7 +813,10 @@ export class Parser {
         case 'map-value-ind':
           if (it.explicitKey) {
             if (!it.sep) {
-              if (includesToken(it.start, 'newline')) {
+              if (
+                includesToken(it.start, 'newline') &&
+                this.indent <= map.indent
+              ) {
                 Object.assign(it, { key: null, sep: [this.sourceToken] })
               } else {
                 const start = getFirstKeyStartProps(it.start)

@@ -2,6 +2,8 @@ import type { SourceToken, Token } from '../parse/cst.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 
 export interface ResolvePropsArg {
+  /** See `ComposeContext` */
+  inKey?: boolean
   flow?: 'flow map' | 'flow sequence'
   indicator: 'doc-start' | 'explicit-key-ind' | 'map-value-ind' | 'seq-item-ind'
   next: Token | null | undefined
@@ -15,6 +17,7 @@ export function resolveProps(
   tokens: SourceToken[],
   {
     flow,
+    inKey,
     indicator,
     next,
     offset,
@@ -151,8 +154,9 @@ export function resolveProps(
             `Unexpected ${token.source} in ${flow ?? 'collection'}`
           )
         found = token
-        atExplicitKey = indicator === 'explicit-key-ind'
-        atNewline = indicator === 'seq-item-ind' || atExplicitKey
+        atNewline =
+          indicator === 'seq-item-ind' || indicator === 'explicit-key-ind'
+        atExplicitKey = indicator === 'explicit-key-ind' && !inKey
         hasSpace = false
         break
       case 'comma':

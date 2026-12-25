@@ -617,6 +617,7 @@ test.each([
   '?\n  - option:\n # setting\n"[ { option: } ]": literal\n',
   '?\n  -\n # note\n: on\n"[  ]": literal\n',
   '? a:\n # note\n? "{ a: }"\n',
+  '? ?\n\n    foo\n  : b\n: val\n"{ foo: b }": literal\n',
   '? - x\n  # c\n  -\n: v\n"[\\n  x,\\n  # c\\n\\n]": literal\n',
   '? a:\n  - x\n  # c\n: v\n"{ a: [ x ] }": literal\n',
   '? a:\n  # c\n  b: 1\n: x\n"{\\n  a:,\\n  # c\\n  b: 1\\n}": y\n',
@@ -632,6 +633,17 @@ test.each(['', '...\n', '---\nd\n'])(
     const output = rewrite(`  k:\n  - 1\n  # c\n${end}`);
     expect(output).toBe(`k:\n  - 1\n  # c\n${end}`);
     expect(rewrite(output)).toBe(output);
+  }
+);
+
+test.each(['?\n  :\n: on\n', '?\n  : # c\n: on\n', '? !!map\n  :\n: on\n'])(
+  'the key of %j is a collection with an empty key',
+  (source) => {
+    const doc = YAML.parseDocument(source);
+    expect(doc.errors).toEqual([]);
+    // oxlint-disable-next-line unicorn/no-null -- the value of empty nodes
+    expect(doc.toJS({ mapAsMap: true })).toEqual(new Map([[new Map([[null, null]]), 'on']]));
+    expect(YAML.parseDocument(doc.toString()).toJS({ mapAsMap: true })).toEqual(doc.toJS({ mapAsMap: true }));
   }
 );
 
