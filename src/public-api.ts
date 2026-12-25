@@ -84,16 +84,15 @@ export function parseAllDocuments<
 
   const info = composer.streamInfo()
   if (options.strict !== false) {
-    // Whatever is between two documents may belong to either
-    const end = source.length
+    const last = docs.length - 1
     checkControlChars(
       source,
       docs.length > 0
-        ? docs.map(({ errors }, i) => ({
+        ? docs.map(({ errors, range }, i) => ({
             errors,
-            end: docs[i + 1]?.range[0] ?? end
+            end: i < last ? range[2] : source.length
           }))
-        : [{ errors: info.errors, end }]
+        : [{ errors: info.errors, end: source.length }]
     )
   }
 
@@ -143,7 +142,7 @@ export function parseDocument<
       doc = _doc as DocType
       continue
     }
-    if (end === source.length) end = _doc.range[0]
+    end = doc.range![2]
     if (doc.options.logLevel !== 'silent') {
       doc.errors.push(
         new YAMLParseError(

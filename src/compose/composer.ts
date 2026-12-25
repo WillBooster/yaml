@@ -83,6 +83,8 @@ export class Composer<
   private doc: Document.Parsed<Contents, Strict> | null = null
   private options: ParseOptions & DocumentOptions & SchemaOptions
   private atDirectives = false
+  /** The end of the last token that may follow a directive */
+  private offset = 0
   private prelude: string[] = []
   private errors: YAMLParseError[] = []
   private warnings: YAMLWarning[] = []
@@ -169,6 +171,7 @@ export class Composer<
     token: Token
   ): Generator<Document.Parsed<Contents, Strict>, void, unknown> {
     logToken(token)
+    if ('source' in token) this.offset = token.offset + token.source.length
     switch (token.type) {
       case 'directive':
         this.directives.add(token.source, (offset, message, warning) => {
@@ -264,7 +267,7 @@ export class Composer<
   ): Generator<Document.Parsed<Contents, Strict>, void, unknown> {
     if (this.atDirectives)
       this.onError(
-        Math.max(endOffset, 0),
+        endOffset < 0 ? this.offset : endOffset,
         'MISSING_CHAR',
         'Missing directives-end indicator line'
       )
