@@ -154,11 +154,11 @@ function getTextEnd(
 
 /**
  * @returns `true` if unindented lines can't continue the root scalar `body`.
- *   With a property, a comment, white space, or a byte order mark at its start,
- *   always `false`.
+ *   Otherwise, or if it starts with anything but properties in one line before
+ *   its contents, `false`.
  */
 const isClosedScalar = (body: string) =>
-  /^(?:[^\uFEFF \t\r\n#&!|>]|[|>](?:[-+]?[1-9]|[^\r\n]*[\r\n][ \r\n]* [^ \r\n]))/.test(
+  /^(?:[&!][^ \t\r\n]*[ \t]+)*(?:[^\uFEFF \t\r\n#&!|>]|[|>](?:[-+]?[1-9]|[^\r\n]*[\r\n][ \r\n]* [^ \r\n]))/.test(
     body
   )
 
