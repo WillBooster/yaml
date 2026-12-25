@@ -17,7 +17,7 @@ import {
   stringify,
   type StringifyContext
 } from './stringify.ts'
-import { isReadAsNull } from './stringifyCollection.ts'
+import { isEmptyValueNull } from './stringifyCollection.ts'
 import {
   indentComment,
   lineComment,
@@ -162,7 +162,7 @@ export function stringifyDocument(
     end === 'open' &&
     closer &&
     body.endsWith(closer.pair) &&
-    isReadAsNull('', ctx)
+    isEmptyValueNull(ctx)
   ) {
     footer ||= commentString(comment)
     if (footer.trim() && (directives === false || /[\r\n]/.test(footer))) {

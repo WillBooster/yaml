@@ -198,18 +198,28 @@ function stringifyFlowCollection(
 }
 
 function getNullText(ctx: StringifyContext) {
-  for (const text of ['null', '~']) if (isReadAsNull(text, ctx)) return text
   const { directives, schema } = ctx.doc
+  for (const text of ['null', '~'])
+    if (findNullTag(text, schema.tags, ctx)) return text
   const tag = schema.tags.find(t => resolvesToNull(t, '', ctx))
   return directives && tag ? directives.tagString(tag.tag) : 'null'
 }
 
-/** Whether a plain scalar without a tag is null in the schema of the document. */
-export function isReadAsNull(text: string, ctx: StringifyContext): boolean {
-  const tag = ctx.doc.schema.tags.find(
-    t => t.default === true && t.test?.test(text)
-  )
-  return !!tag && resolvesToNull(tag, text, ctx)
+/** Whether a value without any text is null, also in the compatible schema. */
+export function isEmptyValueNull(ctx: StringifyContext): boolean {
+  const { compat, tags } = ctx.doc.schema
+  const tag = findNullTag('', tags, ctx)
+  return !!tag && (!compat || findNullTag('', compat, ctx)?.tag === tag.tag)
+}
+
+/** Finds the tag of a plain scalar without a tag if its value is null. */
+function findNullTag(
+  text: string,
+  tags: ReadonlyArray<ScalarTag | CollectionTag>,
+  ctx: StringifyContext
+) {
+  const tag = tags.find(t => t.default === true && t.test?.test(text))
+  return tag && resolvesToNull(tag, text, ctx) ? tag : undefined
 }
 
 function resolvesToNull(
