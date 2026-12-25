@@ -254,8 +254,10 @@ function getLastNode(text: string): string {
   if (text.includes('\r')) text = text.replace(/\r\n?/g, '\n')
   const lines: string[] = []
   let minIndent = Infinity
+  // Whether the node may start in a line that is indented like its last one
+  let isEndOfNode = false
   let end = text.length
-  while (minIndent > 0 && end >= 0) {
+  while ((minIndent > 0 || isEndOfNode) && end >= 0) {
     const start = end > 0 ? text.lastIndexOf('\n', end - 1) + 1 : 0
     let first = start
     while (text[first] === ' ') first++
@@ -267,26 +269,27 @@ function getLastNode(text: string): string {
         lines.push(text.slice(start, end))
     } else if (
       // Most lines are other items of the same list
+      isEndOfNode ||
       first - start !== minIndent ||
       char !== '-' ||
       text[first + 1] !== ' '
     ) {
       const indent = first - start
-      if (indent < minIndent)
-        lines.push(getFirstLineOfParent(text.slice(start, end), minIndent))
-      // The contents of a scalar may be indented like its first line
-      else if (
+      const line = text.slice(start, end)
+      if (indent < minIndent || (isEndOfNode && indent === minIndent)) {
+        lines.push(
+          getFirstLineOfParent(line, isEndOfNode ? minIndent + 1 : minIndent)
+        )
+        minIndent = indent
+        // The key of an explicit value, or the start of a flow collection
+        isEndOfNode = char === ':' || isFlowEnd
+      } else if (
+        // The contents of a scalar may be indented like its first line
         indent === minIndent &&
         !isFlowEnd &&
-        !ITEM.test(text.slice(first, end))
+        !ITEM.test(line.slice(indent))
       )
-        lines.push(text.slice(start, end))
-      // The key of an explicit value, or the start of a flow collection, may be
-      // indented like this line
-      minIndent = Math.min(
-        minIndent,
-        char === ':' || isFlowEnd ? indent + 1 : indent
-      )
+        lines.push(line)
     }
     end = start - 1
   }
@@ -296,7 +299,8 @@ function getLastNode(text: string): string {
 /** Leaves out another child, of which the next lines would be missing. */
 function getFirstLineOfParent(line: string, childIndent: number): string {
   const indicators = line.slice(0, childIndent)
-  const child = line.slice(childIndent)
+  // With an indent of one, a scalar starts one column after its next lines
+  const child = line.slice(childIndent).trimStart()
   if (/[^ ?:-]/.test(indicators) || !ITEM.test(child)) return line
   return indicators + (/^(?:[!&]\S*\s+)*/.exec(child)?.[0] ?? '')
 }
