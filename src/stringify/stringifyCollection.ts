@@ -1,5 +1,6 @@
 import type { Collection } from '../nodes/Collection.ts'
 import { isNode, isPair, isScalar } from '../nodes/identity.ts'
+import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import type { StringifyContext } from './stringify.ts'
 import { stringify } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
@@ -192,16 +193,20 @@ function stringifyFlowCollection(
   }
 }
 
-function getNullText({ doc: { directives, schema } }: StringifyContext) {
-  const nullTag = 'tag:yaml.org,2002:null'
-  const readsAsNull = (text: string) =>
-    schema.tags.find(tag => tag.default === true && tag.test?.test(text))
-      ?.tag === nullTag
-  if (readsAsNull('null')) return 'null'
-  if (readsAsNull('~')) return '~'
-  return directives && schema.tags.some(({ tag }) => tag === nullTag)
-    ? directives.tagString(nullTag)
-    : 'null'
+function getNullText({
+  doc: { directives, options, schema }
+}: StringifyContext) {
+  const isNull = (tag: ScalarTag | CollectionTag | undefined, text: string) => {
+    if (!tag || tag.collection) return false
+    const value = tag.resolve(text, () => {}, options)
+    return (isScalar(value) ? value.value : value) === null
+  }
+  for (const text of ['null', '~']) {
+    const tag = schema.tags.find(t => t.default === true && t.test?.test(text))
+    if (isNull(tag, text)) return text
+  }
+  const tag = schema.tags.find(t => isNull(t, ''))
+  return directives && tag ? directives.tagString(tag.tag) : 'null'
 }
 
 function addCommentBefore(
