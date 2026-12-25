@@ -86,14 +86,11 @@ export function stringifyDocument(
   }
   // top-level block scalars need to be indented if followed by a comment
   ctx.forceBlockIndent = !!comment
-  let isFormatted = false
+  let formatted: string | undefined
   if (comment && commentString !== stringifyComment)
     ctx.options = {
       ...ctx.options,
-      commentString: str => {
-        isFormatted = true
-        return commentString(str)
-      }
+      commentString: str => (formatted = commentString(str))
     }
   let body = stringify(
     contents,
@@ -153,7 +150,10 @@ export function stringifyDocument(
     if (end === 'kept scalar' && endSource)
       chompKeep ||= endsWithScalar(last, endSource)
     // Neither does a node with a comment, which a formatter may write into it
-    else if (end === 'closed' && (isFormatted || /\s$/.test(last)))
+    else if (
+      end === 'closed' &&
+      (/\s$/.test(last) || endsWithComment(last, formatted))
+    )
       chompKeep ||= endsInKeptScalar(last)
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
@@ -216,6 +216,14 @@ function endsWithScalar(text: string, scalar: string): boolean {
   const source = scalar.trimStart()
   const comment = text.slice(text.lastIndexOf(source) + source.length)
   return !comment || endsInKeptScalar(scalar + comment)
+}
+
+function endsWithComment(text: string, comment: string | undefined) {
+  const lastLine = comment
+    ?.trim()
+    .split(/[\r\n]/)
+    .pop()
+  return !!lastLine && text.endsWith(lastLine)
 }
 
 function endsInKeptScalar(text: string): boolean {
