@@ -617,6 +617,7 @@ test.each([
   '?\n  - option:\n # setting\n"[ { option: } ]": literal\n',
   '?\n  -\n # note\n: on\n"[  ]": literal\n',
   '? a:\n # note\n? "{ a: }"\n',
+  '? a:\n  - x\n  # c\n: v\n"{ a: [ x ] }": literal\n',
   '? a:\n  # c\n  b: 1\n: x\n"{\\n  a:,\\n  # c\\n  b: 1\\n}": y\n',
 ])('a comment in a collection key distinguishes it from a string key in %j', (source) => {
   expect(Object.keys(YAML.parse(source, { logLevel: 'silent' }) as object)).toHaveLength(2);

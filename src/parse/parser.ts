@@ -590,7 +590,8 @@ export class Parser {
         const maxIndent =
           top.type === 'block-map' &&
           top.indent === token.indent &&
-          this.getIndentOfEndingDocument() !== top.indent
+          this.getIndentOfEndingDocument() !== top.indent &&
+          !this.isInExplicitKey()
             ? token.indent
             : token.indent - 1
         if (
