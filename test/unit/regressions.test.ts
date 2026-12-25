@@ -1439,6 +1439,22 @@ test('a document comment adds no pair to custom text after built-in text', () =>
   expect(YAML.parse(doc.toString(), { mapAsMap: true })).toEqual(value);
 });
 
+test('a document comment adds no pair to the text of a custom pair', () => {
+  class CustomPair extends YAML.Pair {
+    override toString(...args: Parameters<YAML.Pair['toString']>): string {
+      return `${super.toString(...args)}\nb:\n  ? - a`;
+    }
+  }
+  const doc = new YAML.Document({});
+  assert(YAML.isMap(doc.contents));
+  doc.contents.items = [new CustomPair(doc.createNode(['a']))];
+  const value: unknown = YAML.parse(doc.toString(), { mapAsMap: true });
+  doc.comment = ' first\n last';
+  const res = YAML.parseDocument(doc.toString());
+  expect(res.toJS({ mapAsMap: true })).toEqual(value);
+  expect(res.comment).toBe(doc.comment);
+});
+
 test('the properties of an empty key are not those of its mapping', () => {
   const options = { mapAsMap: true };
   expect(YAML.parse('a:\n  !!str : 1\n', options)).toEqual(new Map([['a', new Map([['', 1]])]]));

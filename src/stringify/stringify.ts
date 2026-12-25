@@ -9,6 +9,7 @@ import {
   isScalar
 } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
+import { Pair } from '../nodes/Pair.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
 import {
@@ -191,7 +192,12 @@ export function stringify(
   /** Tag that has created `item`, if known */
   tagObj?: ScalarTag | CollectionTag
 ): string {
-  if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
+  if (isPair(item)) {
+    const str = item.toString(ctx, onComment, onChompKeep)
+    if (ctx.textEnd && item.toString !== Pair.prototype.toString)
+      setCustomTextEnd(ctx.textEnd, ctx.indent + str, false)
+    return str
+  }
   const isRoot = ctx.textEnd?.root === item
   if (ctx.textEnd) {
     ctx.textEnd.source = undefined
@@ -232,13 +238,21 @@ export function stringify(
     !(ctx.textEnd.onlyBuiltinWriters && isScalar(node)) &&
     hasCustomWriter(tagObj, node)
   ) {
-    ctx.textEnd.isRoot = isRoot
-    ctx.textEnd.source = ctx.indent + str
-    // Custom code may have changed the text of the pair
-    ctx.textEnd.closer = undefined
+    setCustomTextEnd(ctx.textEnd, ctx.indent + str, isRoot)
   }
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['
     ? `${props} ${str}`
     : `${props}\n${ctx.indent}${str}`
+}
+
+function setCustomTextEnd(
+  textEnd: NonNullable<StringifyContext['textEnd']>,
+  source: string,
+  isRoot: boolean
+) {
+  textEnd.isRoot = isRoot
+  textEnd.source = source
+  // Custom code may have changed the text of the pair
+  textEnd.closer = undefined
 }
