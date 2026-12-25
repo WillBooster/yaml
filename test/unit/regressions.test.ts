@@ -1130,10 +1130,45 @@ test.each(['- a\n\n# first\n\n# second\n...\n', 'a:\n\n# first\n# last\n...\n'])
   }
 );
 
-test('comments after an end marker move before it once', () => {
-  const text = YAML.parseDocument('a:\n\n... # first\n# last\n').toString();
-  expect(text).toBe('a:\n\n# first\n# last\n...\n');
-  expect(YAML.parseDocument(text).toString()).toBe(text);
+test.each([
+  ['a:\n\n... # first\n# last\n', 'a:\n\n# first\n# last\n...\n'],
+  ['? !!str # x\n\n\n\n... # first\n# last\n', '? !!str ""\n  # x\n\n# first\n# last\n...\n'],
+])('comments after the end marker of %j move before it once', (source, expected) => {
+  expect(YAML.parseDocument(source).toString()).toBe(expected);
+  expect(YAML.parseDocument(expected).toString()).toBe(expected);
+});
+
+test('a comment before an end marker is formatted once', () => {
+  const doc = YAML.parseDocument('a: 1\n... # first\n');
+  const comments: string[] = [];
+  const text = doc.toString({
+    commentString: (comment) => {
+      comments.push(comment);
+      return `# ${comments.length}\n# extra`;
+    },
+  });
+  expect(comments).toEqual([' first']);
+  expect(text).toBe('a: 1\n\n# 1\n# extra\n...\n');
+});
+
+test.each(['a: |+\n  x\n  # y\n\n\n', '|+\n  x # y\n\n\n', '- |+ # c\n  # y\n\n\n'])(
+  'a document comment does not shorten the block scalar in %j',
+  (source) => {
+    for (const end of ['', '...\n']) {
+      const doc = YAML.parseDocument(source + end);
+      doc.comment = ' first\n last';
+      const newDoc = YAML.parseDocument(doc.toString());
+      expect([newDoc.toJS(), newDoc.comment]).toEqual([doc.toJS(), doc.comment]);
+    }
+  }
+);
+
+test('a document comment does not shorten a block scalar that a tag writes', () => {
+  const doc = YAML.parseDocument('a: !a x\n', {
+    customTags: [{ tag: '!a', resolve: String, stringify: () => '|+\n  x\n\n\n' }],
+  });
+  doc.comment = ' first\n last';
+  expect(YAML.parseDocument(doc.toString(), { logLevel: 'silent' }).get('a')).toMatch(/^x\n\n\n/);
 });
 
 test('a custom tag with the resolver of a built-in one uses its own stringifier', () => {

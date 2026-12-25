@@ -116,15 +116,17 @@ export function stringifyDocument(
   } else {
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
-      const last = lines[lines.length - 1]
+      let last = lines[lines.length - 1]
+      if (!chompKeep) last = trimEndOfComment(last)
+      lines[lines.length - 1] = last
       // The comment of an empty node may end with an empty line
       if (
-        (!chompKeep || contentComment) &&
+        !chompKeep &&
         last &&
         (!last.endsWith('\n') || end === 'block scalar')
       )
         lines.push('')
-      pushFooter(lines, commentString(source), chompKeep)
+      pushFooter(lines, footer || commentString(source), chompKeep)
     }
     // After the marker, the lines would belong to the next document
     if (hasMarker) lines.push('...')
@@ -170,6 +172,18 @@ function parseContents(source: string): Token | undefined {
   for (const token of new Parser().parse(source))
     if (token.type === 'document') return token.value
   return undefined
+}
+
+/**
+ * Leaves at most one empty line after a comment that ends `text`, since more
+ * would be read as a part of the comment that follows, which doesn't keep them.
+ */
+function trimEndOfComment(text: string): string {
+  let end = text.length
+  while (text[end - 1] === '\n') end--
+  if (text.length - end < 2) return text
+  const lastLine = text.slice(text.lastIndexOf('\n', end - 1) + 1, end)
+  return lastLine.includes('#') ? text.slice(0, end + 1) : text
 }
 
 function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
