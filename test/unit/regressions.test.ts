@@ -441,6 +441,8 @@ test.each([
   'a:\n  b:\n  # c\nd: 1\n',
   'a:\n  - \n  # c\nb: 1\n',
   'a:\n  b:\n  # c\n',
+  'a:\n  b:\n  # c\n...\n',
+  'a:\n  - \n  # c\n...\n',
   'a:\n  b:\n\n# c\n&k : b\n',
   'a: 1\n# c\n!!null : b\n',
   '---\n\n: two\n',

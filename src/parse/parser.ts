@@ -358,13 +358,17 @@ export class Parser {
 
   /** Call at end of input to push out any remaining constructions */
   *end(): Generator<Token, void> {
+    this.popAll()
+    yield* this.takeTokens()
+  }
+
+  private popAll() {
     while (this.stack.length > 0) {
       const top = this.peek(1)
       if (top.type === 'block-map' || top.type === 'block-seq')
         this.splitLastItem(top, 0, true)
       this.pop()
     }
-    yield* this.takeTokens()
   }
 
   private takeTokens() {
@@ -386,7 +390,7 @@ export class Parser {
   private step(): void {
     const top = this.peek(1)
     if (this.type === 'doc-end' && top?.type !== 'doc-end') {
-      while (this.stack.length > 0) this.pop()
+      this.popAll()
       this.stack.push({
         type: 'doc-end',
         offset: this.offset,
