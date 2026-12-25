@@ -141,8 +141,10 @@ export function stringifyDocument(
   const isOpen = end === 'open' && (hasMarker || directives !== false)
   if (isOpen || end === 'open scalar') {
     const text = footer || commentString(comment)
-    if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
-    else lines.push(text ? `... ${text}` : '...')
+    if (hasMarker || text.trim()) {
+      if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
+      else lines.push(`... ${text}`)
+    }
   } else {
     let last = lines[lines.length - 1]
     // Custom code may not tell that its text ends with such a scalar

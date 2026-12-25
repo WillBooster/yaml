@@ -1342,6 +1342,22 @@ test.each(['map', 'seq', '!own'])('a tag without a writer writes the collection 
   expect(YAML.parse(doc.toString(), { logLevel: 'silent' })).toEqual(doc.toJS());
 });
 
+test.each(['? - a\n', 'x:\n  ? - a\n', '- |+\n  a\n\n', 'a:\n'])(
+  'a formatter that removes the comment of %j adds no marker',
+  (source) => {
+    const doc = YAML.parseDocument(source);
+    const value: unknown = doc.toJS();
+    for (const comment of [' removed', ' first\n last']) {
+      doc.comment = comment;
+      for (const formatted of ['', ' ', '\n']) {
+        const written = doc.toString({ commentString: () => formatted });
+        expect(written).not.toContain('...');
+        expect(YAML.parse(written)).toEqual(value);
+      }
+    }
+  }
+);
+
 test('the default for directives of a document applies to its markers', () => {
   const options = { toStringDefaults: { directives: false }, logLevel: 'silent' } as const;
   for (const source of ['? - a\n', 'k:\n  ? - a\n', '---\na: 1\n']) {
