@@ -520,6 +520,17 @@ function measureHeap(): number {
   return process.memoryUsage().heapUsed;
 }
 
+test.each(['a: b\n? c\n', 'a: b\n?\n', 'a: b\n# x\n?\n', 'a: b\n? c\nd: e\n'])(
+  'keys without a value are written with the failsafe schema in %j',
+  (source) => {
+    const doc = YAML.parseDocument(source, { schema: 'failsafe' });
+    const newDoc = YAML.parseDocument(doc.toString(), { schema: 'failsafe' });
+    expect(newDoc.errors).toEqual([]);
+    expect(newDoc.toJS()).toEqual(doc.toJS());
+    expect(newDoc.toString()).toBe(doc.toString());
+  }
+);
+
 test('an empty string in a flow collection keeps its value with the failsafe schema', () => {
   const options = { schema: 'failsafe' } as const;
   const empty = new YAML.Scalar('');

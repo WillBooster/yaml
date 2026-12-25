@@ -31,7 +31,10 @@ export function stringifyPair(
   let explicitKey =
     !simpleKeys &&
     (!key ||
-      (keyComment && value == null && !ctx.inFlow) ||
+      (value == null &&
+        !ctx.inFlow &&
+        // Without a tag for null, only an explicit key can lack a value
+        (keyComment || !doc.schema.tags.some(t => t.identify?.(null)))) ||
       isCollection(key) ||
       (isScalar(key)
         ? key.type === Scalar.BLOCK_FOLDED || key.type === Scalar.BLOCK_LITERAL
