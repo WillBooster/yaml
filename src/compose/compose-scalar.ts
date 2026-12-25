@@ -1,8 +1,11 @@
 import { isScalar, SCALAR } from '../nodes/identity.ts'
 import { Scalar } from '../nodes/Scalar.ts'
 import type { BlockScalar, FlowScalar, SourceToken } from '../parse/cst.ts'
+import { CHUNK_LENGTH, copyString } from '../parse/lexer.ts'
+import { resolveString } from '../schema/common/string.ts'
 import type { Schema } from '../schema/Schema.ts'
-import type { ScalarTag } from '../schema/types.ts'
+import { mayMatchBuiltinTag } from '../schema/tags.ts'
+import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import type { ComposeContext } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveBlockScalar } from './resolve-block-scalar.ts'
@@ -14,16 +17,17 @@ export function composeScalar(
   tagToken: SourceToken | null,
   onError: ComposeErrorHandler
 ) {
-  const { value, type, comment, range } =
+  const resolved =
     token.type === 'block-scalar'
       ? resolveBlockScalar(ctx, token, onError)
       : resolveFlowScalar(token, ctx.options.strict, onError)
+  const { type, comment, range } = resolved
+  let { value } = resolved
+  // The value may consist of slices that keep a much longer token in memory
+  if (token.source.length - value.length > CHUNK_LENGTH)
+    value = copyString(value)
 
-  const tagName = tagToken
-    ? ctx.directives.tagName(tagToken.source, msg =>
-        onError(tagToken, 'TAG_RESOLVE_FAILED', msg)
-      )
-    : null
+  const tagName = tagToken ? resolveTagName(ctx, tagToken, onError) : null
 
   let tag: ScalarTag
   if (ctx.options.stringKeys && ctx.atKey) {
@@ -34,19 +38,10 @@ export function composeScalar(
     tag = findScalarTagByTest(ctx, value, token, onError)
   else tag = ctx.schema[SCALAR]
 
-  let scalar: Scalar
-  try {
-    const res = tag.resolve(
-      value,
-      msg => onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg),
-      ctx.options
-    )
-    scalar = isScalar(res) ? res : new Scalar(res)
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    onError(tagToken ?? token, 'TAG_RESOLVE_FAILED', msg)
-    scalar = new Scalar(value)
-  }
+  const scalar =
+    tag === ctx.schema[SCALAR] && tag.resolve === resolveString
+      ? new Scalar<unknown>(value)
+      : resolveScalar(ctx, tag, value, tagToken ?? token, onError)
   scalar.range = range
   scalar.source = value
   if (type) scalar.type = type
@@ -55,6 +50,40 @@ export function composeScalar(
   if (comment) scalar.comment = comment
 
   return scalar as Scalar.Parsed
+}
+
+// These are separate functions, as the closures in them would otherwise make
+// each call of their callers slower.
+
+export function resolveTagName(
+  { directives }: ComposeContext,
+  tagToken: SourceToken,
+  onError: ComposeErrorHandler
+) {
+  return directives.tagName(tagToken.source, msg =>
+    onError(tagToken, 'TAG_RESOLVE_FAILED', msg)
+  )
+}
+
+function resolveScalar(
+  { options }: ComposeContext,
+  tag: ScalarTag,
+  value: string,
+  token: FlowScalar | BlockScalar | SourceToken,
+  onError: ComposeErrorHandler
+): Scalar {
+  try {
+    const res = tag.resolve(
+      value,
+      msg => onError(token, 'TAG_RESOLVE_FAILED', msg),
+      options
+    )
+    return isScalar(res) ? res : new Scalar(res)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    onError(token, 'TAG_RESOLVE_FAILED', msg)
+    return new Scalar(value)
+  }
 }
 
 function findScalarTagByName(
@@ -90,11 +119,14 @@ function findScalarTagByName(
 }
 
 function findScalarTagByTest(
-  { atKey, directives, schema }: ComposeContext,
+  { atKey, directives, onlyBuiltinTests, schema }: ComposeContext,
   value: string,
   token: FlowScalar,
   onError: ComposeErrorHandler
 ) {
+  if (!schema.compat && onlyBuiltinTests && !mayMatchBuiltinTag(value))
+    return schema[SCALAR]
+
   const tag =
     (schema.tags.find(
       tag =>
@@ -103,9 +135,7 @@ function findScalarTagByTest(
     ) as ScalarTag) || schema[SCALAR]
 
   if (schema.compat) {
-    const compat =
-      schema.compat.find(tag => tag.default && tag.test?.test(value)) ??
-      schema[SCALAR]
+    const compat = findCompatTag(schema.compat, value) ?? schema[SCALAR]
     if (tag.tag !== compat.tag) {
       const ts = directives.tagString(tag.tag)
       const cs = directives.tagString(compat.tag)
@@ -115,4 +145,12 @@ function findScalarTagByTest(
   }
 
   return tag
+}
+
+/** Finds the tag of a plain scalar without a tag in the compatible schema. */
+export function findCompatTag(
+  compat: ReadonlyArray<CollectionTag | ScalarTag>,
+  value: string
+) {
+  return compat.find(tag => tag.default && tag.test?.test(value))
 }

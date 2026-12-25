@@ -27,7 +27,7 @@ aa: AA
 }
 {hh}:
  - HH
- -\tII\rII
+ -\tII\r    II
     II
 `
 
@@ -47,7 +47,7 @@ describe('Input in parts', () => {
         'dd\n': '\nDD\n DD\n\nDD\n',
         EE: null,
         '[ ee, ff ]': { 'gg gg': ['GG'] },
-        '{ hh }': ['HH', 'II\rII II']
+        '{ hh }': ['HH', 'II II II']
       })
       const cb = [doc.commentBefore, doc.contents?.commentBefore]
       expect(cb).toMatchObject(['c0\n\nc1', `c2${nl}${nl}`])

@@ -1,3 +1,5 @@
+import { isCollection } from '../nodes/identity.ts'
+import type { Node } from '../nodes/Node.ts'
 import type { SchemaOptions } from '../options.ts'
 import { map } from './common/map.ts'
 import { nullTag } from './common/null.ts'
@@ -24,6 +26,68 @@ const schemas = new Map<string, Array<CollectionTag | ScalarTag>>([
   ['yaml11', yaml11],
   ['yaml-1.1', yaml11]
 ])
+
+// Users may edit built-in tags, or use a part of one in a tag of their own
+const builtinTags: ReadonlyMap<
+  CollectionTag | ScalarTag,
+  Pick<CollectionTag | ScalarTag, 'resolve' | 'stringify' | 'tag'>
+> = new Map(
+  Array.from(schemas.values())
+    .flat()
+    .map(tag => [
+      tag,
+      { resolve: tag.resolve, stringify: tag.stringify, tag: tag.tag }
+    ])
+)
+
+/** @returns `true` if `str` is a value that the built-in `tag` left as it was, since it can't resolve it */
+export function isUnresolvedBy(tag: CollectionTag | ScalarTag, str: string) {
+  const builtin = builtinTags.get(tag)
+  return (
+    builtin !== undefined &&
+    builtin.resolve === tag.resolve &&
+    builtin.stringify === tag.stringify &&
+    builtin.tag === tag.tag &&
+    tag.test?.test(str) === false
+  )
+}
+
+// Users may replace the test of a built-in tag
+const builtinTests = new Set(
+  [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
+)
+
+const builtinWriters = new Set<unknown>(
+  [...core, ...json, ...yaml11, merge].flatMap(
+    (tag: CollectionTag | ScalarTag) => [
+      tag.stringify,
+      (tag.nodeClass as { prototype: object } | undefined)?.prototype.toString
+    ]
+  )
+)
+
+/** @returns `true` if `node` is written by custom code, which may write any YAML */
+export const hasCustomWriter = (tag: CollectionTag | ScalarTag, node: Node) =>
+  tag.stringify
+    ? !builtinWriters.has(tag.stringify)
+    : isCollection(node) && !builtinWriters.has(node.toString)
+
+/** @returns `true` if no custom code writes a scalar with one of the `tags` */
+export const hasOnlyBuiltinWriters = (tags: Array<CollectionTag | ScalarTag>) =>
+  tags.every(tag => !tag.stringify || builtinWriters.has(tag.stringify))
+
+/** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
+export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>
+  tags.every(tag => !tag.default || !tag.test || builtinTests.has(tag.test))
+
+/**
+ * A single check to avoid testing most strings with each of the tags.
+ *
+ * @returns `false` only if `str` matches no test of a tag in the core and
+ *   YAML 1.1 schemas; `true` does not mean that it matches one
+ */
+export const mayMatchBuiltinTag = (str: string) =>
+  /^(?:$|[-+.0-9~<]|[fFnNoOtTyY][a-zA-Z]{0,4}$)/.test(str)
 
 const tagsByName = {
   binary,

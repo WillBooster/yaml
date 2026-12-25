@@ -56,7 +56,7 @@ for (const [name, version] of [
           [4.215, '4.215\n'],
           [0, '0.00\n'],
           [-0, '-0.00\n'],
-          [1e32, '1e+32\n']
+          [1e32, version === '1.1' ? '1.0e+32\n' : '1e+32\n']
         ]) {
           test(`number (${n}) with trailing zeros`, () => {
             const doc = new YAML.Document<YAML.Scalar, false>(n, { version })
@@ -69,7 +69,7 @@ for (const [name, version] of [
           const doc = new YAML.Document<YAML.Scalar, false>(3, { version })
           doc.contents.format = 'EXP'
           doc.contents.minFractionDigits = 2
-          expect(String(doc)).toBe('3e+0\n')
+          expect(String(doc)).toBe(version === '1.1' ? '3.0e+0\n' : '3e+0\n')
         })
       })
 

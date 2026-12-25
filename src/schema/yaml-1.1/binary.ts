@@ -54,11 +54,12 @@ export const binary: ScalarTag = {
     }
 
     type ??= Scalar.BLOCK_LITERAL
-    if (type !== Scalar.QUOTE_DOUBLE) {
-      const lineWidth = Math.max(
-        ctx.options.lineWidth - ctx.indent.length,
-        ctx.options.minContentWidth
-      )
+    if (type !== Scalar.QUOTE_DOUBLE && str) {
+      const lineWidth =
+        Math.max(
+          ctx.options.lineWidth - ctx.indent.length,
+          ctx.options.minContentWidth
+        ) || str.length
       const n = Math.ceil(str.length / lineWidth)
       const lines = new Array(n)
       for (let i = 0, o = 0; i < n; ++i, o += lineWidth) {

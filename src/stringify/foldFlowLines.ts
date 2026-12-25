@@ -102,6 +102,12 @@ export function foldFlowLines(
         i = consumeMoreIndentedLines(text, i, indent.length)
       end = i + indent.length + endStep
       split = undefined
+      if (mode !== FOLD_QUOTED) {
+        // Skip to the end of a line that needs no folding
+        const next = text.indexOf('\n', i + 1)
+        if (next === -1 && text.length <= end) break
+        if (next !== -1 && next < end) i = next - 1
+      }
     } else {
       if (
         ch === ' ' &&
@@ -147,7 +153,7 @@ export function foldFlowLines(
             continue
           }
           // Bail out if lineWidth & minContentWidth are shorter than an escape string
-          if (escapedFolds[j]) return text
+          if (j < 0 || escapedFolds[j]) return text
           folds.push(j)
           escapedFolds[j] = true
           end = j + endStep

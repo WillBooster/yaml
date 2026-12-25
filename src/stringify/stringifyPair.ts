@@ -31,18 +31,29 @@ export function stringifyPair(
   let explicitKey =
     !simpleKeys &&
     (!key ||
-      (keyComment && value == null && !ctx.inFlow) ||
+      (value == null &&
+        !ctx.inFlow &&
+        // Without a tag for null, only an explicit key can lack a value
+        (keyComment || !doc.schema.tags.some(t => t.identify?.(null)))) ||
       isCollection(key) ||
       (isScalar(key)
         ? key.type === Scalar.BLOCK_FOLDED || key.type === Scalar.BLOCK_LITERAL
         : typeof key === 'object'))
 
-  ctx = Object.assign({}, ctx, {
+  // A block collection that starts right after `? ` or `: ` must be aligned
+  const collectionIndent = () =>
+    explicitKey && !ctx.inFlow ? indent + '  ' : indent + indentStep
+  const isKeyCollection =
+    isCollection(key) || (!isNode(key) && !!key && typeof key === 'object')
+  // A raw object may become a scalar, so this must fit any kind of key
+  const keyIndent = isKeyCollection ? collectionIndent() : indent + indentStep
+  ctx = {
+    ...ctx,
     allNullValues: false,
-    blockIndentSize: indentStep.length,
+    blockIndentSize: keyIndent.length - indent.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
-    indent: indent + indentStep
-  })
+    indent: keyIndent
+  }
   let keyCommentDone = false
   let chompKeep = false
   let str = stringify(
@@ -51,6 +62,10 @@ export function stringifyPair(
     () => (keyCommentDone = true),
     () => (chompKeep = true)
   )
+
+  // After the `:`, the comment of an empty key would be that of the value
+  if (keyComment && !keyCommentDone && !ctx.inFlow && !simpleKeys)
+    explicitKey ||= !!ctx.emptyNode
 
   if (!explicitKey && !ctx.inFlow && str.length > 1024) {
     if (simpleKeys)
@@ -67,9 +82,22 @@ export function stringifyPair(
     }
   } else if ((allNullValues && !simpleKeys) || (value == null && explicitKey)) {
     str = `? ${str}`
+    if (ctx.textEnd) {
+      ctx.textEnd.isRoot = false
+      ctx.textEnd.source = indent + str
+    }
     if (keyComment && !keyCommentDone) {
       str += lineComment(str, ctx.indent, commentString(keyComment))
     } else if (chompKeep && onChompKeep) onChompKeep()
+    if (ctx.textEnd)
+      ctx.textEnd.closer = {
+        pair: str,
+        // An empty key is written without `? `
+        closed:
+          ctx.emptyNode && !keyComment
+            ? `${str.substring(2)}:`
+            : `${str}\n${indent}:`
+      }
     return str
   }
 
@@ -77,7 +105,7 @@ export function stringifyPair(
   if (explicitKey) {
     if (keyComment)
       str += lineComment(str, ctx.indent, commentString(keyComment))
-    str = `? ${str}\n${indent}:`
+    str = `?${str[0] === ' ' ? '' : ' '}${str}\n${indent}:`
   } else {
     str = `${str}:`
     if (keyComment)
@@ -96,6 +124,8 @@ export function stringifyPair(
     if (value && typeof value === 'object') value = doc.createNode(value)
   }
   ctx.implicitKey = false
+  ctx.blockIndentSize = indentStep.length
+  ctx.indent = isCollection(value) ? collectionIndent() : indent + indentStep
   if (!explicitKey && !keyComment && isScalar(value))
     ctx.indentAtStart = str.length + 1
   chompKeep = false
@@ -105,6 +135,7 @@ export function stringifyPair(
     !ctx.inFlow &&
     !explicitKey &&
     isSeq(value) &&
+    value.items.length > 0 &&
     !value.flow &&
     !value.tag &&
     !value.anchor

@@ -161,7 +161,13 @@ export function setScalarValue(
 ) {
   let { afterKey = false, implicitKey = false, inFlow = false, type } = context
   let indent = 'indent' in token ? token.indent : null
-  if (afterKey && typeof indent === 'number') indent += 2
+  // Lines in a flow collection, and those of a block scalar, which has the
+  // indent of its parent, need more indentation than the parent
+  if (
+    (afterKey || inFlow || token.type === 'block-scalar') &&
+    typeof indent === 'number'
+  )
+    indent += 2
   if (!type)
     switch (token.type) {
       case 'single-quoted-scalar':
@@ -180,15 +186,20 @@ export function setScalarValue(
       default:
         type = 'PLAIN'
     }
-  const source = stringifyString(
-    { type, value } as Scalar,
-    {
-      implicitKey: implicitKey || indent === null,
-      indent: indent !== null && indent > 0 ? ' '.repeat(indent) : '',
-      inFlow,
-      options: { blockQuote: true, lineWidth: -1 }
-    } as StringifyContext
-  )
+  const stringify = (type: Scalar.Type) =>
+    stringifyString(
+      { type, value } as Scalar,
+      {
+        implicitKey: implicitKey || indent === null,
+        indent: indent !== null && indent > 0 ? ' '.repeat(indent) : '',
+        inFlow,
+        options: { blockQuote: true, lineWidth: -1 }
+      } as StringifyContext
+    )
+  let source = stringify(type)
+  // Though its other lines are indented, the first may start a line at the root
+  if (/^(?:%|---|\.\.\.)/.test(source) && 'indent' in token && !token.indent)
+    source = stringify('QUOTE_DOUBLE')
   switch (source[0]) {
     case '|':
     case '>':

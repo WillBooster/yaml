@@ -1,4 +1,5 @@
 import { Scalar } from '../nodes/Scalar.ts'
+import { mayMatchBuiltinTag } from '../schema/tags.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import {
   FOLD_BLOCK,
@@ -48,7 +49,12 @@ function lineLengthOverLimit(
 }
 
 function doubleQuotedString(value: string, ctx: StringifyContext) {
-  const json = JSON.stringify(value)
+  let json = JSON.stringify(value)
+  if (/[\x7f-\x9f\uFFFE\uFFFF]/.test(json))
+    json = json.replace(
+      /[\x7f-\x9f\uFFFE\uFFFF]/g, // not printable in YAML
+      ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`
+    )
   if (ctx.options.doubleQuotedAsJSON) return json
 
   const { implicitKey } = ctx
@@ -56,86 +62,83 @@ function doubleQuotedString(value: string, ctx: StringifyContext) {
   const indent = ctx.indent || (containsDocumentMarker(value) ? '  ' : '')
   let str = ''
   let start = 0
-  for (let i = 0, ch = json[i]; ch; ch = json[++i]) {
-    if (ch === ' ' && json[i + 1] === '\\' && json[i + 2] === 'n') {
+  for (let i = json.indexOf('\\'); i !== -1; i = json.indexOf('\\', i + 1)) {
+    if (json[i + 1] === 'n' && json[i - 1] === ' ') {
       // space before newline needs to be escaped to not be folded
-      str += json.slice(start, i) + '\\ '
-      i += 1
+      str += json.slice(start, i - 1) + '\\ '
       start = i
-      ch = '\\'
     }
-    if (ch === '\\')
-      switch (json[i + 1]) {
-        case 'u':
-          {
-            str += json.slice(start, i)
-            const code = json.substr(i + 2, 4)
-            switch (code) {
-              case '0000':
-                str += '\\0'
-                break
-              case '0007':
-                str += '\\a'
-                break
-              case '000b':
-                str += '\\v'
-                break
-              case '001b':
-                str += '\\e'
-                break
-              case '0085':
-                str += '\\N'
-                break
-              case '00a0':
-                str += '\\_'
-                break
-              case '2028':
-                str += '\\L'
-                break
-              case '2029':
-                str += '\\P'
-                break
-              default:
-                if (code.substr(0, 2) === '00') str += '\\x' + code.substr(2)
-                else str += json.substr(i, 6)
-            }
-            i += 5
-            start = i + 1
+    switch (json[i + 1]) {
+      case 'u':
+        {
+          str += json.slice(start, i)
+          const code = json.substr(i + 2, 4)
+          switch (code) {
+            case '0000':
+              str += '\\0'
+              break
+            case '0007':
+              str += '\\a'
+              break
+            case '000b':
+              str += '\\v'
+              break
+            case '001b':
+              str += '\\e'
+              break
+            case '0085':
+              str += '\\N'
+              break
+            case '00a0':
+              str += '\\_'
+              break
+            case '2028':
+              str += '\\L'
+              break
+            case '2029':
+              str += '\\P'
+              break
+            default:
+              if (code.substr(0, 2) === '00') str += '\\x' + code.substr(2)
+              else str += json.substr(i, 6)
           }
-          break
-        case 'n':
-          if (
-            implicitKey ||
-            json[i + 2] === '"' ||
-            json.length < minMultiLineLength
-          ) {
-            i += 1
-          } else {
-            // folding will eat first newline
-            str += json.slice(start, i) + '\n\n'
-            while (
-              json[i + 2] === '\\' &&
-              json[i + 3] === 'n' &&
-              json[i + 4] !== '"'
-            ) {
-              str += '\n'
-              i += 2
-            }
-            str += indent
-            // space after newline needs to be escaped to not be folded
-            // (one before another newline gets escaped at the loop start)
-            if (
-              json[i + 2] === ' ' &&
-              !(json[i + 3] === '\\' && json[i + 4] === 'n')
-            )
-              str += '\\'
-            i += 1
-            start = i + 1
-          }
-          break
-        default:
+          i += 5
+          start = i + 1
+        }
+        break
+      case 'n':
+        if (
+          implicitKey ||
+          json[i + 2] === '"' ||
+          json.length < minMultiLineLength
+        ) {
           i += 1
-      }
+        } else {
+          // folding will eat first newline
+          str += json.slice(start, i) + '\n\n'
+          while (
+            json[i + 2] === '\\' &&
+            json[i + 3] === 'n' &&
+            json[i + 4] !== '"'
+          ) {
+            str += '\n'
+            i += 2
+          }
+          str += indent
+          // space after newline needs to be escaped to not be folded
+          // (one before another newline gets escaped at the loop start)
+          if (
+            json[i + 2] === ' ' &&
+            !(json[i + 3] === '\\' && json[i + 4] === 'n')
+          )
+            str += '\\'
+          i += 1
+          start = i + 1
+        }
+        break
+      default:
+        i += 1
+    }
   }
   str = start ? str + json.slice(start) : json
   return implicitKey
@@ -182,6 +185,15 @@ try {
   blockEndNewlines = /\n+(?!\n|$)/g
 }
 
+/** The header has a single line: The next one would be a part of the scalar. */
+function formatHeaderComment(
+  comment: string,
+  commentString: (comment: string) => string
+): string {
+  const toSingleLine = (str: string) => str.replace(/ ?[\r\n]+/g, ' ')
+  return toSingleLine(commentString(toSingleLine(comment)))
+}
+
 function blockString(
   { comment, type, value }: StringifyScalar,
   ctx: StringifyContext,
@@ -215,13 +227,15 @@ function blockString(
         : type === Scalar.BLOCK_LITERAL
           ? true
           : !lineLengthOverLimit(value, lineWidth, indent.length)
+  // Without an indicator, a comment after a document of only line breaks would
+  // be its content
+  const needsIndicator =
+    startWithSpace ||
+    (ctx.forceBlockIndent && !ctx.indent && /^\n*$/.test(value))
   if (!value) {
-    // Without an indicator, a comment after the document would be its content
-    const needsIndicator =
-      ctx.forceBlockIndent && !ctx.indent && !ctx.doc.directives?.docEnd
-    let header = needsIndicator ? '2' : ''
+    let header = needsIndicator ? String(indentSize) : ''
     if (comment) {
-      header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+      header += ' ' + formatHeaderComment(comment, commentString)
       if (onComment) onComment()
     }
     return `${literal ? '|' : '>'}${header}\n`
@@ -268,9 +282,9 @@ function blockString(
   }
 
   // Leading | or > is added later
-  let header = (startWithSpace ? indentSize : '') + chomp
+  let header = (needsIndicator ? indentSize : '') + chomp
   if (comment) {
-    header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
+    header += ' ' + formatHeaderComment(comment, commentString)
     if (onComment) onComment()
   }
 
@@ -354,7 +368,7 @@ function plainString(
   // Verify that output will be parsed as a string, as e.g. plain numbers and
   // booleans get parsed with those types in v1.2 (e.g. '42', 'true' & '0.9e-3'),
   // and others in v1.1.
-  if (actualString) {
+  if (actualString && (!ctx.onlyBuiltinTests || mayMatchBuiltinTag(str))) {
     const test = (tag: CollectionTag | ScalarTag) =>
       tag.default && tag.tag !== 'tag:yaml.org,2002:str' && tag.test?.test(str)
     const { compat, tags } = ctx.doc.schema
@@ -381,7 +395,11 @@ export function stringifyString(
   if (type !== Scalar.QUOTE_DOUBLE) {
     // force double quotes on control characters, unpaired surrogates & byte
     // order marks, which a parser may drop from the start of an unquoted string
-    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}\uFEFF]/u.test(ss.value))
+    if (
+      /[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}\uFEFF\uFFFE\uFFFF]/u.test(
+        ss.value
+      )
+    )
       type = Scalar.QUOTE_DOUBLE
   }
 

@@ -4,7 +4,7 @@ import type { ToJSOptions } from '../options.ts'
 import type { Token } from '../parse/cst.ts'
 import type { StringifyContext } from '../stringify/stringify.ts'
 import type { Alias } from './Alias.ts'
-import { isDocument, NODE_TYPE } from './identity.ts'
+import { isDocument, type NODE_TYPE } from './identity.ts'
 import type { Scalar } from './Scalar.ts'
 import type { ToJSContext } from './toJS.ts'
 import { toJS } from './toJS.ts'
@@ -89,10 +89,6 @@ export abstract class NodeBase {
     onComment?: () => void,
     onChompKeep?: () => void
   ): string
-
-  constructor(type: symbol) {
-    Object.defineProperty(this, NODE_TYPE, { value: type })
-  }
 
   /** Create a copy of this node.  */
   clone(): NodeBase {

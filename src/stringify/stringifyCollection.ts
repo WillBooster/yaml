@@ -1,5 +1,7 @@
+import { findCompatTag } from '../compose/compose-scalar.ts'
 import type { Collection } from '../nodes/Collection.ts'
-import { isNode, isPair } from '../nodes/identity.ts'
+import { isNode, isPair, isScalar } from '../nodes/identity.ts'
+import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import type { StringifyContext } from './stringify.ts'
 import { stringify } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
@@ -37,12 +39,13 @@ function stringifyBlockCollection(
     indent,
     options: { commentString }
   } = ctx
-  const itemCtx = Object.assign({}, ctx, {
+  const itemCtx = {
+    ...ctx,
     blockIndentSize: itemIndent.length - indent.length,
-    indent: itemIndent,
-    type: null
-  })
+    indent: itemIndent
+  }
 
+  let afterLoneKey = false
   let chompKeep = false // flag for the preceding node's status
   const lines: string[] = []
   for (let i = 0; i < items.length; ++i) {
@@ -67,7 +70,18 @@ function stringifyBlockCollection(
       () => (comment = null),
       () => (chompKeep = true)
     )
-    if (comment) str += lineComment(str, itemIndent, commentString(comment))
+    // Without its own `?`, an empty key would add a value to the previous key
+    if (!blockItemPrefix && afterLoneKey) {
+      if (/^:(?:[ \t\n]|$)/.test(str)) str = `? \n${indent}${str}`
+      const closer = ctx.textEnd?.closer
+      if (closer?.pair === str && closer.closed[0] === ':')
+        closer.closed = `? \n${indent}${closer.closed}`
+    }
+    afterLoneKey = isPair(item) && item.value == null && str[0] === '?'
+    if (comment) {
+      const lc = lineComment(str, itemIndent, commentString(comment))
+      str = str ? str + lc : lc.replace(/^ /, '')
+    }
     if (chompKeep && comment) chompKeep = false
     lines.push(blockItemPrefix + str)
   }
@@ -103,11 +117,11 @@ function stringifyFlowCollection(
     options: { commentString }
   } = ctx
   itemIndent += indentStep
-  const itemCtx = Object.assign({}, ctx, {
+  const itemCtx: StringifyContext = {
+    ...ctx,
     indent: itemIndent,
-    inFlow: true,
-    type: null
-  })
+    inFlow: true
+  }
 
   let reqNewline = false
   let linesAtValue = 0
@@ -138,6 +152,11 @@ function stringifyFlowCollection(
 
     if (comment) reqNewline = true
     let str = stringify(item, itemCtx, () => (comment = null))
+    // Without any text, there would be no item
+    if (str === '' && !ctx.inStringifyKey) {
+      const node = itemCtx.emptyNode
+      str = isScalar(node) && node.value === '' ? '""' : getNullText(ctx)
+    }
     reqNewline ||= lines.length > linesAtValue || str.includes('\n')
     if (i < items.length - 1) {
       str += ','
@@ -157,6 +176,9 @@ function stringifyFlowCollection(
     linesAtValue = lines.length
   }
 
+  // Nothing after the closing character can be a part of the last item
+  if (ctx.textEnd) ctx.textEnd.source = undefined
+
   const { start, end } = flowChars
   if (lines.length === 0) {
     return start + end
@@ -173,6 +195,45 @@ function stringifyFlowCollection(
     } else {
       return `${start}${fcPadding}${lines.join(' ')}${fcPadding}${end}`
     }
+  }
+}
+
+function getNullText(ctx: StringifyContext) {
+  const { directives, schema } = ctx.doc
+  for (const text of ['null', '~']) if (findNullTag(text, ctx)) return text
+  const tag = schema.tags.find(t => resolvesToNull(t, '', ctx))
+  return directives && tag ? directives.tagString(tag.tag) : 'null'
+}
+
+/** Whether a value without any text is null, also in the compatible schema. */
+export function isEmptyValueNull(ctx: StringifyContext): boolean {
+  const { compat } = ctx.doc.schema
+  const tag = findNullTag('', ctx)
+  if (!tag || !compat) return !!tag
+  const compatTag = findCompatTag(compat, '')
+  return compatTag?.tag === tag.tag && resolvesToNull(compatTag, '', ctx)
+}
+
+/** Finds the tag of a plain scalar without a tag if its value is null. */
+function findNullTag(text: string, ctx: StringifyContext) {
+  const tag = ctx.doc.schema.tags.find(
+    t => t.default === true && t.test?.test(text)
+  )
+  return tag && resolvesToNull(tag, text, ctx) ? tag : undefined
+}
+
+function resolvesToNull(
+  tag: ScalarTag | CollectionTag,
+  text: string,
+  { doc }: StringifyContext
+) {
+  if (tag.collection) return false
+  let hasError = false
+  try {
+    const value = tag.resolve(text, () => (hasError = true), doc.options)
+    return !hasError && (isScalar(value) ? value.value : value) === null
+  } catch {
+    return false
   }
 }
 

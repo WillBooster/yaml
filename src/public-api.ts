@@ -30,6 +30,30 @@ function parseOptions(options: ParseOptions) {
 }
 
 /**
+ * C0 control characters other than tabs and line breaks must be escaped in YAML.
+ * Only the first one of each document is reported.
+ */
+function checkControlChars(
+  source: string,
+  docs: { errors: YAMLParseError[]; end: number }[]
+) {
+  // Scanning without the global flag is faster
+  if (!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(source)) return
+  const re = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g
+  let match = re.exec(source)
+  for (let i = 0; match && i < docs.length; ++i) {
+    const { errors, end } = docs[i]
+    if (match.index >= end) continue
+    const code = match[0].charCodeAt(0).toString(16).padStart(2, '0')
+    const msg = `Control character \\x${code} must be escaped, which requires a double-quoted scalar`
+    const pos: [number, number] = [match.index, match.index + 1]
+    errors.push(new YAMLParseError(pos, 'UNEXPECTED_TOKEN', msg))
+    re.lastIndex = end
+    match = re.exec(source)
+  }
+}
+
+/**
  * Parse the input as a stream of YAML documents.
  *
  * Documents should be separated from each other by `...` or `---` marker lines.
@@ -54,12 +78,28 @@ export function parseAllDocuments<
   const { lineCounter, prettyErrors } = parseOptions(options)
   const parser = new Parser(lineCounter?.addNewLine)
   const composer = new Composer(options)
-  const docs = Array.from(composer.compose(parser.parse(source)))
+  const docs = Array.from(
+    composer.compose(parser.parse(source), false, source.length)
+  )
+
+  const info = composer.streamInfo()
+  if (options.strict !== false) {
+    const last = docs.length - 1
+    checkControlChars(
+      source,
+      docs.length > 0
+        ? docs.map(({ errors, range }, i) => ({
+            errors,
+            end: i < last ? range[2] : source.length
+          }))
+        : [{ errors: info.errors, end: source.length }]
+    )
+  }
 
   if (prettyErrors && lineCounter)
-    for (const doc of docs) {
-      doc.errors.forEach(prettifyError(source, lineCounter))
-      doc.warnings.forEach(prettifyError(source, lineCounter))
+    for (const { errors, warnings } of docs.length > 0 ? docs : [info]) {
+      errors.forEach(prettifyError(source, lineCounter))
+      warnings.forEach(prettifyError(source, lineCounter))
     }
 
   type DocType = Contents extends ParsedNode
@@ -70,7 +110,7 @@ export function parseAllDocuments<
     DocType[],
     { empty: true },
     ReturnType<Composer['streamInfo']>
-  >([], { empty: true }, composer.streamInfo())
+  >([], { empty: true }, info)
 }
 
 /** Parse an input string into a single YAML.Document */
@@ -92,13 +132,18 @@ export function parseDocument<
     : Document<Contents, Strict>
   // `doc` is always set by compose.end(true) at the very latest
   let doc: DocType = null as any
+  let end = source.length
   for (const _doc of composer.compose(
     parser.parse(source),
     true,
     source.length
   )) {
-    if (!doc) doc = _doc as DocType
-    else if (doc.options.logLevel !== 'silent') {
+    if (!doc) {
+      doc = _doc as DocType
+      continue
+    }
+    end = doc.range![2]
+    if (doc.options.logLevel !== 'silent') {
       doc.errors.push(
         new YAMLParseError(
           _doc.range.slice(0, 2) as [number, number],
@@ -109,6 +154,9 @@ export function parseDocument<
       break
     }
   }
+
+  if (options.strict !== false)
+    checkControlChars(source, [{ errors: doc.errors, end }])
 
   if (prettyErrors && lineCounter) {
     doc.errors.forEach(prettifyError(source, lineCounter))

@@ -2,6 +2,8 @@ import type { SourceToken, Token } from '../parse/cst.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 
 export interface ResolvePropsArg {
+  /** See `ComposeContext` */
+  inKey?: boolean
   flow?: 'flow map' | 'flow sequence'
   indicator: 'doc-start' | 'explicit-key-ind' | 'map-value-ind' | 'seq-item-ind'
   next: Token | null | undefined
@@ -15,6 +17,7 @@ export function resolveProps(
   tokens: SourceToken[],
   {
     flow,
+    inKey,
     indicator,
     next,
     offset,
@@ -23,12 +26,14 @@ export function resolveProps(
     startOnNewline
   }: ResolvePropsArg
 ) {
+  const atDocStart = indicator === 'doc-start'
   let spaceBefore = false
   let atNewline = startOnNewline
   let hasSpace = startOnNewline
   let comment = ''
   let commentSep = ''
   let hasNewline = false
+  let atExplicitKey = false
   let reqSpace = false
   let tab: SourceToken | null = null
   let anchor: SourceToken | null = null
@@ -52,7 +57,12 @@ export function resolveProps(
       reqSpace = false
     }
     if (tab) {
-      if (atNewline && token.type !== 'comment' && token.type !== 'newline') {
+      if (
+        atNewline &&
+        !atDocStart &&
+        token.type !== 'comment' &&
+        token.type !== 'newline'
+      ) {
         onError(tab, 'TAB_AS_INDENT', 'Tabs are not allowed as indentation')
       }
       tab = null
@@ -64,7 +74,9 @@ export function resolveProps(
         // In a flow collection, only the parser handles indent.
         if (
           !flow &&
-          (indicator !== 'doc-start' || next?.type !== 'flow-collection') &&
+          (!atDocStart ||
+            next?.type === 'block-map' ||
+            next?.type === 'block-seq') &&
           token.source.includes('\t')
         ) {
           tab = token
@@ -88,9 +100,11 @@ export function resolveProps(
       case 'newline':
         if (atNewline) {
           if (comment) comment += token.source
-          else if (!found || indicator !== 'seq-item-ind') spaceBefore = true
+          else if (!(found && indicator === 'seq-item-ind') && !atExplicitKey)
+            spaceBefore = true
         } else commentSep += token.source
         atNewline = true
+        atExplicitKey = false
         hasNewline = true
         if (anchor || tag) newlineAfterProp = token
         hasSpace = true
@@ -142,6 +156,7 @@ export function resolveProps(
         found = token
         atNewline =
           indicator === 'seq-item-ind' || indicator === 'explicit-key-ind'
+        atExplicitKey = indicator === 'explicit-key-ind' && !flow && !inKey
         hasSpace = false
         break
       case 'comma':

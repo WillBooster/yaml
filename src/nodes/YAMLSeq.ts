@@ -5,7 +5,7 @@ import type { Schema } from '../schema/Schema.ts'
 import type { StringifyContext } from '../stringify/stringify.ts'
 import { stringifyCollection } from '../stringify/stringifyCollection.ts'
 import { Collection } from './Collection.ts'
-import { isScalar, SEQ } from './identity.ts'
+import { isScalar, NODE_TYPE, SEQ } from './identity.ts'
 import type { ParsedNode, Range } from './Node.ts'
 import type { Pair } from './Pair.ts'
 import type { Scalar } from './Scalar.ts'
@@ -31,7 +31,7 @@ export class YAMLSeq<T = unknown> extends Collection {
   items: T[] = []
 
   constructor(schema?: Schema) {
-    super(SEQ, schema)
+    super(schema)
   }
 
   add(value: T): void {
@@ -137,6 +137,8 @@ export class YAMLSeq<T = unknown> extends Collection {
     return seq
   }
 }
+
+Object.defineProperty(YAMLSeq.prototype, NODE_TYPE, { value: SEQ })
 
 function asItemIndex(key: unknown): number | null {
   let idx = isScalar(key) ? key.value : key

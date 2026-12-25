@@ -1,6 +1,7 @@
 import { Scalar } from '../../nodes/Scalar.ts'
 import { map } from '../common/map.ts'
 import { seq } from '../common/seq.ts'
+import { resolveString } from '../common/string.ts'
 import type { CollectionTag, ScalarTag } from '../types.ts'
 
 function intIdentify(value: unknown): value is number | bigint {
@@ -14,7 +15,7 @@ const jsonScalars: ScalarTag[] = [
     identify: value => typeof value === 'string',
     default: true,
     tag: 'tag:yaml.org,2002:str',
-    resolve: str => str,
+    resolve: resolveString,
     stringify: stringifyJSON
   },
   {
@@ -42,7 +43,11 @@ const jsonScalars: ScalarTag[] = [
     resolve: (str, _onError, { intAsBigInt }) =>
       intAsBigInt ? BigInt(str) : parseInt(str, 10),
     stringify: ({ value }) =>
-      intIdentify(value) ? value.toString() : JSON.stringify(value)
+      Object.is(value, -0)
+        ? '-0'
+        : intIdentify(value)
+          ? value.toString()
+          : JSON.stringify(value)
   },
   {
     identify: value => typeof value === 'number',

@@ -6,6 +6,7 @@ import type { CollectionTag } from '../schema/types.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
+import { splitEmptyNodeComment } from './split-comment.ts'
 import { containsNewline } from './util-contains-newline.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
 import { createMapIncludes } from './util-map-includes.ts'
@@ -33,6 +34,7 @@ export function resolveBlockMap(
     // key properties
     const keyProps = resolveProps(start, {
       indicator: 'explicit-key-ind',
+      inKey: ctx.inKey,
       next: key ?? sep?.[0],
       offset,
       onError,
@@ -40,6 +42,16 @@ export function resolveBlockMap(
       startOnNewline: true
     })
     const implicitKey = !keyProps.found
+    if (
+      !implicitKey &&
+      keyProps.spaceBefore &&
+      map.items.length === 0 &&
+      !ctx.inKey
+    ) {
+      // An empty line before the first key is parsed as one before the map
+      map.spaceBefore = true
+      keyProps.spaceBefore = false
+    }
     if (implicitKey) {
       if (key) {
         if (key.type === 'block-seq')
@@ -71,13 +83,18 @@ export function resolveBlockMap(
     }
 
     // key value
+    const { inKey } = ctx
     ctx.atKey = true
+    ctx.inKey = true
     const keyStart = keyProps.end
     const keyNode = key
       ? composeNode(ctx, key, keyProps, onError)
       : composeEmptyNode(ctx, keyStart, start, null, keyProps, onError)
     if (ctx.schema.compat) flowIndentCheck(bm.indent, key, onError)
     ctx.atKey = false
+    ctx.inKey = inKey
+    if (!key && keyProps.comment && !inKey)
+      splitEmptyNodeComment(keyNode, start, keyProps.found)
 
     if (mapIncludes(keyNode))
       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
@@ -127,6 +144,12 @@ export function resolveBlockMap(
           keyNode.range,
           'MISSING_CHAR',
           'Implicit map keys need to be followed by map values'
+        )
+      else if (value)
+        onError(
+          value,
+          'MISSING_CHAR',
+          'Missing : between an explicit map key and its value'
         )
       if (valueProps.comment) {
         if (keyNode.comment) keyNode.comment += '\n' + valueProps.comment

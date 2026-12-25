@@ -191,39 +191,42 @@ export function prettyToken(token: string): string {
 
 /** Identify the type of a lexer token. May return `null` for unknown tokens. */
 export function tokenType(source: string): TokenType | null {
-  switch (source) {
-    case BOM:
-      return 'byte-order-mark'
-    case DOCUMENT:
-      return 'doc-mode'
-    case FLOW_END:
-      return 'flow-error-end'
-    case SCALAR:
-      return 'scalar'
-    case '---':
-      return 'doc-start'
-    case '...':
-      return 'doc-end'
-    case '':
-    case '\n':
-    case '\r\n':
-      return 'newline'
-    case '-':
-      return 'seq-item-ind'
-    case '?':
-      return 'explicit-key-ind'
-    case ':':
-      return 'map-value-ind'
-    case '{':
-      return 'flow-map-start'
-    case '}':
-      return 'flow-map-end'
-    case '[':
-      return 'flow-seq-start'
-    case ']':
-      return 'flow-seq-end'
-    case ',':
-      return 'comma'
+  // Comparing longer strings with each of the cases would be slow
+  if (source.length <= 3) {
+    switch (source) {
+      case BOM:
+        return 'byte-order-mark'
+      case DOCUMENT:
+        return 'doc-mode'
+      case FLOW_END:
+        return 'flow-error-end'
+      case SCALAR:
+        return 'scalar'
+      case '---':
+        return 'doc-start'
+      case '...':
+        return 'doc-end'
+      case '':
+      case '\n':
+      case '\r\n':
+        return 'newline'
+      case '-':
+        return 'seq-item-ind'
+      case '?':
+        return 'explicit-key-ind'
+      case ':':
+        return 'map-value-ind'
+      case '{':
+        return 'flow-map-start'
+      case '}':
+        return 'flow-map-end'
+      case '[':
+        return 'flow-seq-start'
+      case ']':
+        return 'flow-seq-end'
+      case ',':
+        return 'comma'
+    }
   }
   switch (source[0]) {
     case ' ':

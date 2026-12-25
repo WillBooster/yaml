@@ -12,7 +12,10 @@ const escapeChars: Record<string, string> = {
 }
 
 const escapeTagName = (tn: string) =>
-  tn.replace(/[!,[\]{}]/g, ch => escapeChars[ch])
+  tn.replace(
+    /[^-\w#;/?:@&=+$.~*'()]/gu,
+    ch => escapeChars[ch] ?? encodeURIComponent(ch)
+  )
 
 export class Directives {
   static defaultYaml: Directives['yaml'] = { explicit: false, version: '1.2' }
@@ -38,6 +41,9 @@ export class Directives {
    */
   private atNextDocument?: boolean
 
+  /** The `%YAML` and `%TAG handle` directives given for the current document */
+  private given?: Set<string>
+
   constructor(yaml?: Directives['yaml'], tags?: Directives['tags']) {
     this.yaml = Object.assign({}, Directives.defaultYaml, yaml)
     this.tags = Object.assign({}, Directives.defaultTags, tags)
@@ -46,6 +52,7 @@ export class Directives {
   clone(): Directives {
     const copy = new Directives(this.yaml, this.tags)
     copy.docStart = this.docStart
+    copy.docEnd = this.docEnd
     return copy
   }
 
@@ -55,6 +62,7 @@ export class Directives {
    */
   atDocument(): Directives {
     const res = new Directives(this.yaml, this.tags)
+    this.given = undefined
     switch (this.yaml.version) {
       case '1.1':
         this.atNextDocument = true
@@ -93,10 +101,14 @@ export class Directives {
           if (parts.length < 2) return false
         }
         const [handle, prefix] = parts
+        if (!this.addGiven(`%TAG ${handle}`))
+          onError(0, `The ${handle} handle must be set at most once`)
         this.tags[handle] = prefix
         return true
       }
       case '%YAML': {
+        if (!this.addGiven('%YAML'))
+          onError(0, 'The %YAML directive must be given at most once')
         this.yaml.explicit = true
         if (parts.length !== 1) {
           onError(0, '%YAML directive should contain exactly one part')
@@ -116,6 +128,12 @@ export class Directives {
         onError(0, `Unknown directive ${name}`, true)
         return false
     }
+  }
+
+  /** @returns `false` if `directive` was already given for this document */
+  private addGiven(directive: string) {
+    this.given ??= new Set()
+    return this.given.size < this.given.add(directive).size
   }
 
   /**
@@ -177,7 +195,9 @@ export class Directives {
       ? [`%YAML ${this.yaml.version || '1.2'}`]
       : []
 
-    const tagEntries = Object.entries(this.tags)
+    const tagEntries = Object.entries(this.tags).filter(
+      ([handle, prefix]) => handle !== '!!' || prefix !== 'tag:yaml.org,2002:'
+    )
 
     let tagNames: string[]
     if (doc && tagEntries.length > 0 && isNode(doc.contents)) {
@@ -189,7 +209,6 @@ export class Directives {
     } else tagNames = []
 
     for (const [handle, prefix] of tagEntries) {
-      if (handle === '!!' && prefix === 'tag:yaml.org,2002:') continue
       if (!doc || tagNames.some(tn => tn.startsWith(prefix)))
         lines.push(`%TAG ${handle} ${prefix}`)
     }

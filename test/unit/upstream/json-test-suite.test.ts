@@ -3,10 +3,6 @@ import { basename, resolve } from 'path'
 import { parseDocument } from 'yaml'
 
 const skip = [
-  // Maximum call stack size exceeded
-  'n_structure_100000_opening_arrays',
-  'n_structure_open_array_object',
-
   // YAMLParseError: Map keys must be unique
   'y_object_duplicated_key',
   'y_object_duplicated_key_and_value',

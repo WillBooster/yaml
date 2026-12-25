@@ -1,5 +1,5 @@
 import type { BlockScalar, FlowScalar } from '../parse/cst.ts'
-import { SCALAR } from './identity.ts'
+import { NODE_TYPE, SCALAR } from './identity.ts'
 import type { Range } from './Node.ts'
 import { NodeBase } from './Node.ts'
 import type { ToJSContext } from './toJS.ts'
@@ -57,7 +57,7 @@ export class Scalar<T = unknown> extends NodeBase {
   declare type?: Scalar.Type
 
   constructor(value: T) {
-    super(SCALAR)
+    super()
     this.value = value
   }
 
@@ -69,3 +69,5 @@ export class Scalar<T = unknown> extends NodeBase {
     return String(this.value)
   }
 }
+
+Object.defineProperty(Scalar.prototype, NODE_TYPE, { value: SCALAR })

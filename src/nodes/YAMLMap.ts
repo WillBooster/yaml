@@ -5,7 +5,7 @@ import { stringifyCollection } from '../stringify/stringifyCollection.ts'
 import type { CreateNodeContext } from '../util.ts'
 import { addPairToJSMap } from './addPairToJSMap.ts'
 import { Collection } from './Collection.ts'
-import { isPair, isScalar, MAP } from './identity.ts'
+import { isMap, isPair, isScalar, MAP, NODE_TYPE } from './identity.ts'
 import type { ParsedNode, Range } from './Node.ts'
 import { createPair, Pair } from './Pair.ts'
 import type { Scalar } from './Scalar.ts'
@@ -23,10 +23,13 @@ export function findPair<K = unknown, V = unknown>(
 ): Pair<K, V> | undefined {
   const k = isScalar(key) ? key.value : key
   for (const it of items) {
-    if (isPair(it)) {
-      if (it.key === key || it.key === k) return it
-      if (isScalar(it.key) && it.key.value === k) return it
-    }
+    // As this is called for each change, check the least first
+    const ik = it?.key
+    if (
+      (ik === key || ik === k || (isScalar(ik) && ik.value === k)) &&
+      isPair(it)
+    )
+      return it
   }
   return undefined
 }
@@ -50,7 +53,7 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
   items: Pair<K, V>[] = []
 
   constructor(schema?: Schema) {
-    super(MAP, schema)
+    super(schema)
   }
 
   /**
@@ -92,7 +95,8 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
     } else _pair = new Pair(pair.key, pair.value)
 
     const prev = findPair(this.items, _pair.key)
-    const sortEntries = this.schema?.sortMapEntries
+    // An ordered map uses this method, but is a sequence
+    const sortEntries = isMap(this) && this.schema?.sortMapEntries
     if (prev) {
       if (!overwrite) throw new Error(`Key ${_pair.key} already set`)
       // For scalars, keep the old node & its comments and anchors
@@ -161,7 +165,7 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
         )
     }
     if (!ctx.allNullValues && this.hasAllNullValues(false))
-      ctx = Object.assign({}, ctx, { allNullValues: true })
+      ctx = { ...ctx, allNullValues: true }
     return stringifyCollection(this, ctx, {
       blockItemPrefix: '',
       flowChars: { start: '{', end: '}' },
@@ -171,3 +175,5 @@ export class YAMLMap<K = unknown, V = unknown> extends Collection {
     })
   }
 }
+
+Object.defineProperty(YAMLMap.prototype, NODE_TYPE, { value: MAP })

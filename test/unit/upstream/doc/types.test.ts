@@ -114,9 +114,11 @@ describe('tags', () => {
     })
 
     test('CR in tag shorthand (#501)', () => {
-      const doc = parseDocument(': | !\r!')
-      const err = doc.errors.find(err => err.code === 'TAG_RESOLVE_FAILED')
-      expect(err).not.toBeFalsy()
+      const doc = parseDocument(': | !\r!') // same as an LF
+      expect(doc.errors.map(err => err.code)).toEqual([
+        'MULTILINE_IMPLICIT_KEY',
+        'MISSING_CHAR'
+      ])
     })
   })
 

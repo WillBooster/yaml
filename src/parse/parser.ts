@@ -37,6 +37,68 @@ function findNonEmptyIndex(list: SourceToken[]) {
   return -1
 }
 
+/**
+ * Find the newlines after an empty node, starting from the last token that
+ * belongs to it. A comment does so if it has more than `indent`.
+ */
+function findTrailingNewlines(list: SourceToken[], indent: number) {
+  const nl: number[] = []
+  for (let i = 0; i < list.length; ++i) {
+    const st = list[i]
+    switch (st.type) {
+      case 'newline':
+        nl.push(i)
+        break
+      case 'space':
+        break
+      case 'comment':
+        if (st.indent > indent) nl.length = 0
+        break
+      default:
+        nl.length = 0
+    }
+  }
+  return nl
+}
+
+/**
+ * If the line after an empty node is a comment that is not a part of it, remove
+ * that line and all after it from `list`.
+ */
+function splitAtComment(list: SourceToken[], indent: number) {
+  const [first] = findTrailingNewlines(list, indent)
+  if (first === undefined) return null
+  let i = first + 1
+  while (list[i]?.type === 'space') ++i
+  return list[i]?.type === 'comment' ? list.splice(first + 1) : null
+}
+
+/**
+ * If an empty node is followed by an empty line, remove that line and all after
+ * it from `list`, for the next item of its collection or, via `pop()`, of the
+ * parent of that. An empty line after a comment on its own line is a part of
+ * the comment, which otherwise would move to the line of the node.
+ */
+function splitAtEmptyLine(list: SourceToken[], indent: number) {
+  const [first, second] = findTrailingNewlines(list, indent)
+  if (second === undefined) return null
+  for (let i = first + 1; i < second; ++i)
+    if (list[i].type !== 'space') return null
+  let atNewline = false
+  const indicator = list.findIndex(st => st.type === 'seq-item-ind')
+  for (let i = indicator + 1; i < first; ++i) {
+    const { type } = list[i]
+    if (type === 'newline') atNewline = true
+    else if (type === 'comment' && atNewline)
+      return second + 1 < list.length ? list.splice(second + 1) : null
+    else if (type !== 'space') atNewline = false
+  }
+  return list.splice(first + 1)
+}
+
+const isRootComment = (st: SourceToken) =>
+  st.type === 'comment' && st.indent === 0
+
 function isFlowToken(
   token: Token | null | undefined
 ): token is FlowScalar | FlowCollection {
@@ -89,6 +151,23 @@ function getFirstKeyStartProps(prev: SourceToken[]) {
   return prev.splice(i, prev.length)
 }
 
+/**
+ * Most lists of tokens stay short, but pushing to an array reserves space for
+ * at least 16 more items in V8. Note: May modify input array
+ */
+function addToken(list: SourceToken[], token: SourceToken) {
+  switch (list.length) {
+    case 0:
+      return [token]
+    case 1:
+      return [list[0], token]
+    case 2:
+      return [list[0], list[1], token]
+  }
+  list.push(token)
+  return list
+}
+
 function arrayPushArray(target: SourceToken[], source: SourceToken[]) {
   // May exhaust call stack with large `source` array
   if (source.length < 1e5) Array.prototype.push.apply(target, source)
@@ -97,20 +176,20 @@ function arrayPushArray(target: SourceToken[], source: SourceToken[]) {
 
 function fixFlowSeqItems(fc: FlowCollection) {
   if (fc.start.type === 'flow-seq-start') {
-    for (const it of fc.items) {
+    for (let i = 0; i < fc.items.length; ++i) {
+      const it = fc.items[i]
       if (
         it.sep &&
         !it.value &&
         !includesToken(it.start, 'explicit-key-ind') &&
         !includesToken(it.sep, 'map-value-ind')
       ) {
-        if (it.key) it.value = it.key
-        delete it.key
-        if (isFlowToken(it.value)) {
-          if (it.value.end) arrayPushArray(it.value.end, it.sep)
-          else it.value.end = it.sep
-        } else arrayPushArray(it.start, it.sep)
-        delete it.sep
+        const { start, key, sep } = it
+        if (isFlowToken(key)) {
+          if (key.end) arrayPushArray(key.end, sep)
+          else key.end = sep
+        } else arrayPushArray(start, sep)
+        fc.items[i] = key ? { start, value: key } : { start }
       }
     }
   }
@@ -167,6 +246,12 @@ export class Parser {
   /** The source of the current token, set in parse() */
   private source = ''
 
+  /**
+   * Completed tokens that are yet to be yielded. Collecting them here is much
+   * faster than having each of the methods below be a generator.
+   */
+  private tokens: Token[] = []
+
   /** The type of the current token, set in parse() */
   private type = '' as TokenType
 
@@ -188,8 +273,12 @@ export class Parser {
    */
   *parse(source: string, incomplete = false): Generator<Token, void> {
     if (this.onNewLine && this.offset === 0) this.onNewLine(0)
-    for (const lexeme of this.lexer.lex(source, incomplete))
-      yield* this.next(lexeme)
+    for (const lexemes of this.lexer.lexInBatches(source, incomplete)) {
+      for (let i = 0; i < lexemes.length; ++i) {
+        this.advance(lexemes[i])
+        if (this.tokens.length > 0) yield* this.takeTokens()
+      }
+    }
     if (!incomplete) yield* this.end()
   }
 
@@ -197,12 +286,18 @@ export class Parser {
    * Advance the parser by the `source` of one lexical token.
    */
   *next(source: string): Generator<Token, void> {
+    this.advance(source)
+    yield* this.takeTokens()
+  }
+
+  private advance(source: string) {
     this.source = source
     logToken(source)
 
     if (this.atScalar) {
       this.atScalar = false
-      yield* this.step()
+      this.addNewLines()
+      this.step()
       this.offset += source.length
       return
     }
@@ -210,7 +305,8 @@ export class Parser {
     const type = tokenType(source)
     if (!type) {
       const message = `Not a YAML token: ${source}`
-      yield* this.pop({ type: 'error', offset: this.offset, message, source })
+      this.addNewLines()
+      this.pop({ type: 'error', offset: this.offset, message, source })
       this.offset += source.length
     } else if (type === 'scalar') {
       this.atNewLine = false
@@ -218,8 +314,13 @@ export class Parser {
       this.type = 'scalar'
     } else {
       this.type = type
-      yield* this.step()
+      this.step()
       switch (type) {
+        case 'single-quoted-scalar':
+        case 'double-quoted-scalar':
+          this.addNewLines()
+          this.atNewLine = false
+          break
         case 'newline':
           this.atNewLine = true
           this.indent = 0
@@ -229,6 +330,10 @@ export class Parser {
           if (this.atNewLine && source[0] === ' ') this.indent += source.length
           break
         case 'explicit-key-ind':
+          if (!this.isInExplicitKey())
+            this.explicitKeyDepth = this.stack.length - 1
+          if (this.atNewLine) this.indent += source.length
+          break
         case 'map-value-ind':
         case 'seq-item-ind':
           if (this.atNewLine) this.indent += source.length
@@ -243,12 +348,39 @@ export class Parser {
     }
   }
 
+  private addNewLines() {
+    if (!this.onNewLine) return
+    let nl = this.source.indexOf('\n') + 1
+    while (nl !== 0) {
+      this.onNewLine(this.offset + nl)
+      nl = this.source.indexOf('\n', nl) + 1
+    }
+  }
+
   // Must be defined after `next()`
   private lexer = new Lexer();
 
   /** Call at end of input to push out any remaining constructions */
   *end(): Generator<Token, void> {
-    while (this.stack.length > 0) yield* this.pop()
+    this.type = 'doc-end'
+    this.popAll()
+    this.moved = undefined
+    yield* this.takeTokens()
+  }
+
+  private popAll() {
+    while (this.stack.length > 0) {
+      const top = this.peek(1)
+      if (top.type === 'block-map' || top.type === 'block-seq')
+        this.splitLastItem(top, 0)
+      this.pop()
+    }
+  }
+
+  private takeTokens() {
+    const { tokens } = this
+    this.tokens = []
+    return tokens
   }
 
   private get sourceToken() {
@@ -261,10 +393,26 @@ export class Parser {
     return st
   }
 
-  private *step(): Generator<Token, void> {
+  private isRepeated = false
+
+  /** Pass the current token to the parent, without a call for each level of a deeply nested collection */
+  private popAndRepeat() {
+    this.pop()
+    this.isRepeated = true
+  }
+
+  private step() {
+    do {
+      this.isRepeated = false
+      this.stepOnce()
+    } while (this.isRepeated)
+    this.moved = undefined
+  }
+
+  private stepOnce(): void {
     const top = this.peek(1)
     if (this.type === 'doc-end' && top?.type !== 'doc-end') {
-      while (this.stack.length > 0) yield* this.pop()
+      this.popAll()
       this.stack.push({
         type: 'doc-end',
         offset: this.offset,
@@ -272,42 +420,113 @@ export class Parser {
       })
       return
     }
-    if (!top) return yield* this.stream()
+    if (!top) return this.stream()
     switch (top.type) {
       case 'document':
-        return yield* this.document(top)
+        return this.document(top)
       case 'alias':
       case 'scalar':
       case 'single-quoted-scalar':
       case 'double-quoted-scalar':
-        return yield* this.scalar(top)
+        return this.scalar(top)
       case 'block-scalar':
-        return yield* this.blockScalar(top)
+        return this.blockScalar(top)
       case 'block-map':
-        return yield* this.blockMap(top)
+        return this.blockMap(top)
       case 'block-seq':
-        return yield* this.blockSequence(top)
+        return this.blockSequence(top)
       case 'flow-collection':
-        return yield* this.flowCollection(top)
+        return this.flowCollection(top)
       case 'doc-end':
-        return yield* this.documentEnd(top)
+        return this.documentEnd(top)
     }
     /* istanbul ignore next should not happen */
-    yield* this.pop()
+    this.pop()
   }
 
   private peek(n: number) {
     return this.stack[this.stack.length - n]
   }
 
-  private *pop(error?: Token): Generator<Token, void> {
+  /** Separate what follows an empty last item from it */
+  private splitLastItem(top: BlockMap | BlockSequence, indent: number) {
+    const it = top.items[top.items.length - 1]
+    if (it.value) return
+    const isSeqItem =
+      top.type === 'block-seq' &&
+      !this.isMoved(it.start) &&
+      includesToken(it.start, 'seq-item-ind')
+    const list = isSeqItem ? it.start : it.sep
+    if (!list || this.isInExplicitKey()) return
+    const rootIndent = this.getIndentOfEndingDocument()
+    let start = splitAtComment(
+      list,
+      rootIndent > 0 ? Math.min(top.indent, rootIndent - 1) : top.indent
+    )
+    if (!start && (this.type !== 'doc-end' || list.some(isRootComment)))
+      start = splitAtEmptyLine(list, indent)
+    if (start) top.items.push({ start })
+  }
+
+  /**
+   * At the end of a document, comments with the indent of its contents or more
+   * are never moved out of these, as they would move again when parsed again.
+   *
+   * @returns 0 if the document does not end, or if its contents have no indent
+   */
+  private getIndentOfEndingDocument() {
+    if (this.type !== 'doc-start' && this.type !== 'doc-end') return 0
+    const root = this.stack[1]
+    return root?.type === 'block-map' || root?.type === 'block-seq'
+      ? root.indent
+      : 0
+  }
+
+  /** The position in `stack` of the outermost block map that may have an unfinished explicit key */
+  private explicitKeyDepth = 0
+
+  /**
+   * Keys that are collections include their comments in their names as object
+   * properties, so these must stay in the key when a part of it ends.
+   */
+  private isInExplicitKey() {
+    const map = this.stack[this.explicitKeyDepth]
+    if (map?.type !== 'block-map') return false
+    const it = map.items[map.items.length - 1]
+    return it.explicitKey === true && !it.sep
+  }
+
+  /** The space and comments that `pop()` last moved to a parent, maybe the first of many for this token */
+  private moved?: { list: SourceToken[]; length: number; indent: number }
+
+  private isMoved(list: SourceToken[]) {
+    return this.moved?.list === list && this.moved.length === list.length
+  }
+
+  /** @returns the largest indent of the comments, or `NaN` if `list` has more than space and comments */
+  private getCommentIndent(list: SourceToken[]) {
+    if (this.moved && this.isMoved(list)) return this.moved.indent
+    if (findNonEmptyIndex(list) !== -1) return NaN
+    let indent = -1
+    for (const st of list)
+      if (st.type === 'comment') indent = Math.max(indent, st.indent)
+    this.moved = { list, length: list.length, indent }
+    return indent
+  }
+
+  private pop(error?: Token): void {
     const token = error ?? this.stack.pop()
     /* istanbul ignore if should not happen */
     if (!token) {
       const message = 'Tried to pop an empty stack'
-      yield { type: 'error', offset: this.offset, source: '', message }
+      this.tokens.push({
+        type: 'error',
+        offset: this.offset,
+        source: '',
+        message
+      })
     } else if (this.stack.length === 0) {
-      yield token
+      this.tokens.push(token)
     } else {
       const top = this.peek(1)
       if (token.type === 'block-scalar') {
@@ -356,8 +575,8 @@ export class Parser {
         }
         /* istanbul ignore next should not happen */
         default:
-          yield* this.pop()
-          yield* this.pop(token)
+          this.pop()
+          this.pop(token)
       }
 
       if (
@@ -367,16 +586,21 @@ export class Parser {
         (token.type === 'block-map' || token.type === 'block-seq')
       ) {
         const last = token.items[token.items.length - 1]
+        // A sequence may have the same indent as the map that it is a value of
+        const maxIndent =
+          top.type === 'block-map' &&
+          top.indent === token.indent &&
+          this.getIndentOfEndingDocument() !== top.indent &&
+          !this.isInExplicitKey()
+            ? token.indent
+            : token.indent - 1
         if (
           last &&
           !last.sep &&
           !last.value &&
           last.start.length > 0 &&
-          findNonEmptyIndex(last.start) === -1 &&
-          (token.indent === 0 ||
-            last.start.every(
-              st => st.type !== 'comment' || st.indent < token.indent
-            ))
+          this.getCommentIndent(last.start) <=
+            (token.indent === 0 ? Infinity : maxIndent)
         ) {
           if (top.type === 'document') top.end = last.start
           else top.items.push({ start: last.start })
@@ -386,16 +610,20 @@ export class Parser {
     }
   }
 
-  private *stream(): Generator<Token, void> {
+  private stream(): void {
     switch (this.type) {
       case 'directive-line':
-        yield { type: 'directive', offset: this.offset, source: this.source }
+        this.tokens.push({
+          type: 'directive',
+          offset: this.offset,
+          source: this.source
+        })
         return
       case 'byte-order-mark':
       case 'space':
       case 'comment':
       case 'newline':
-        yield this.sourceToken
+        this.tokens.push(this.sourceToken)
         return
       case 'doc-mode':
       case 'doc-start': {
@@ -409,21 +637,20 @@ export class Parser {
         return
       }
     }
-    yield {
+    this.tokens.push({
       type: 'error',
       offset: this.offset,
       message: `Unexpected ${this.type} token in YAML stream`,
       source: this.source
-    }
+    })
   }
 
-  private *document(doc: Document): Generator<Token, void> {
-    if (doc.value) return yield* this.lineEnd(doc)
+  private document(doc: Document): void {
+    if (doc.value) return this.lineEnd(doc)
     switch (this.type) {
       case 'doc-start': {
         if (findNonEmptyIndex(doc.start) !== -1) {
-          yield* this.pop()
-          yield* this.step()
+          this.popAndRepeat()
         } else doc.start.push(this.sourceToken)
         return
       }
@@ -438,16 +665,16 @@ export class Parser {
     const bv = this.startBlockValue(doc)
     if (bv) this.stack.push(bv)
     else {
-      yield {
+      this.tokens.push({
         type: 'error',
         offset: this.offset,
         message: `Unexpected ${this.type} token in YAML document`,
         source: this.source
-      }
+      })
     }
   }
 
-  private *scalar(scalar: FlowScalar) {
+  private scalar(scalar: FlowScalar) {
     if (this.type === 'map-value-ind') {
       const prev = getPrevProps(this.peek(2))
       const start = getFirstKeyStartProps(prev)
@@ -467,10 +694,10 @@ export class Parser {
       }
       this.onKeyLine = true
       this.stack[this.stack.length - 1] = map
-    } else yield* this.lineEnd(scalar)
+    } else this.lineEnd(scalar)
   }
 
-  private *blockScalar(scalar: BlockScalar) {
+  private blockScalar(scalar: BlockScalar) {
     switch (this.type) {
       case 'space':
       case 'comment':
@@ -482,23 +709,15 @@ export class Parser {
         // block-scalar source includes trailing newline
         this.atNewLine = true
         this.indent = 0
-        if (this.onNewLine) {
-          let nl = this.source.indexOf('\n') + 1
-          while (nl !== 0) {
-            this.onNewLine(this.offset + nl)
-            nl = this.source.indexOf('\n', nl) + 1
-          }
-        }
-        yield* this.pop()
+        this.pop()
         break
       /* istanbul ignore next should not happen */
       default:
-        yield* this.pop()
-        yield* this.step()
+        this.popAndRepeat()
     }
   }
 
-  private *blockMap(map: BlockMap) {
+  private blockMap(map: BlockMap) {
     const it = map.items[map.items.length - 1]
 
     // it.sep is true-ish if pair already has key or : separator
@@ -511,9 +730,9 @@ export class Parser {
           if (last?.type === 'comment') end?.push(this.sourceToken)
           else map.items.push({ start: [this.sourceToken] })
         } else if (it.sep) {
-          it.sep.push(this.sourceToken)
+          it.sep = addToken(it.sep, this.sourceToken)
         } else {
-          it.start.push(this.sourceToken)
+          it.start = addToken(it.start, this.sourceToken)
         }
         return
       case 'space':
@@ -521,7 +740,7 @@ export class Parser {
         if (it.value) {
           map.items.push({ start: [this.sourceToken] })
         } else if (it.sep) {
-          it.sep.push(this.sourceToken)
+          it.sep = addToken(it.sep, this.sourceToken)
         } else {
           if (this.atIndentedComment(it.start, map.indent)) {
             const prev = map.items[map.items.length - 2]
@@ -533,7 +752,7 @@ export class Parser {
               return
             }
           }
-          it.start.push(this.sourceToken)
+          it.start = addToken(it.start, this.sourceToken)
         }
         return
     }
@@ -548,23 +767,15 @@ export class Parser {
       // For empty nodes, assign newline-separated not indented empty tokens to following node
       let start: SourceToken[] = []
       if (atNextItem && it.sep && !it.value) {
-        const nl: number[] = []
-        for (let i = 0; i < it.sep.length; ++i) {
-          const st = it.sep[i]
-          switch (st.type) {
-            case 'newline':
-              nl.push(i)
-              break
-            case 'space':
-              break
-            case 'comment':
-              if (st.indent > map.indent) nl.length = 0
-              break
-            default:
-              nl.length = 0
-          }
-        }
-        if (nl.length >= 2) start = it.sep.splice(nl[1])
+        if (this.isInExplicitKey()) {
+          // Where line breaks are is a part of the name of the key, too
+          const [, second] = findTrailingNewlines(it.sep, map.indent)
+          if (second !== undefined) start = it.sep.splice(second)
+        } else
+          start =
+            splitAtComment(it.sep, map.indent) ??
+            splitAtEmptyLine(it.sep, map.indent) ??
+            []
       }
 
       switch (this.type) {
@@ -575,15 +786,15 @@ export class Parser {
             map.items.push({ start })
             this.onKeyLine = true
           } else if (it.sep) {
-            it.sep.push(this.sourceToken)
+            it.sep = addToken(it.sep, this.sourceToken)
           } else {
-            it.start.push(this.sourceToken)
+            it.start = addToken(it.start, this.sourceToken)
           }
           return
 
         case 'explicit-key-ind':
           if (!it.sep && !it.explicitKey) {
-            it.start.push(this.sourceToken)
+            it.start = addToken(it.start, this.sourceToken)
             it.explicitKey = true
           } else if (atNextItem || it.value) {
             start.push(this.sourceToken)
@@ -602,7 +813,10 @@ export class Parser {
         case 'map-value-ind':
           if (it.explicitKey) {
             if (!it.sep) {
-              if (includesToken(it.start, 'newline')) {
+              if (
+                includesToken(it.start, 'newline') &&
+                this.indent <= map.indent
+              ) {
                 Object.assign(it, { key: null, sep: [this.sourceToken] })
               } else {
                 const start = getFirstKeyStartProps(it.start)
@@ -615,7 +829,10 @@ export class Parser {
               }
             } else if (it.value) {
               map.items.push({ start: [], key: null, sep: [this.sourceToken] })
+            } else if (atMapIndent && includesToken(it.sep, 'map-value-ind')) {
+              map.items.push({ start, key: null, sep: [this.sourceToken] })
             } else if (includesToken(it.sep, 'map-value-ind')) {
+              const start = getFirstKeyStartProps(it.sep)
               this.stack.push({
                 type: 'block-map',
                 offset: this.offset,
@@ -644,7 +861,7 @@ export class Parser {
               // Not actually at next item
               it.sep = it.sep.concat(start, this.sourceToken)
             } else {
-              it.sep.push(this.sourceToken)
+              it.sep = addToken(it.sep, this.sourceToken)
             }
           } else {
             if (!it.sep) {
@@ -652,14 +869,18 @@ export class Parser {
             } else if (it.value || atNextItem) {
               map.items.push({ start, key: null, sep: [this.sourceToken] })
             } else if (includesToken(it.sep, 'map-value-ind')) {
+              // On the line of the outer key, they are those of the collection
+              const start = includesToken(it.sep, 'newline')
+                ? getFirstKeyStartProps(it.sep)
+                : []
               this.stack.push({
                 type: 'block-map',
                 offset: this.offset,
                 indent: this.indent,
-                items: [{ start: [], key: null, sep: [this.sourceToken] }]
+                items: [{ start, key: null, sep: [this.sourceToken] }]
               })
             } else {
-              it.sep.push(this.sourceToken)
+              it.sep = addToken(it.sep, this.sourceToken)
             }
           }
           this.onKeyLine = true
@@ -691,7 +912,7 @@ export class Parser {
                 it.sep &&
                 !includesToken(it.sep, 'newline')
               ) {
-                yield* this.pop({
+                this.pop({
                   type: 'error',
                   offset: this.offset,
                   message: 'Unexpected block-seq-ind on same line with key',
@@ -708,14 +929,28 @@ export class Parser {
             this.stack.push(bv)
             return
           }
+          if (start.length > 0) map.items.push({ start })
         }
       }
-    }
-    yield* this.pop()
-    yield* this.step()
+    } else this.splitLastItem(map, this.indent)
+    this.popAndRepeat()
   }
 
-  private *blockSequence(seq: BlockSequence) {
+  private blockSequence(seq: BlockSequence) {
+    if (this.indent <= seq.indent) {
+      switch (this.type) {
+        case 'space':
+        case 'comment':
+        case 'newline':
+          break
+        default:
+          this.splitLastItem(seq, this.indent)
+      }
+    }
+    this.blockSequenceItem(seq)
+  }
+
+  private blockSequenceItem(seq: BlockSequence) {
     const it = seq.items[seq.items.length - 1]
     switch (this.type) {
       case 'newline':
@@ -724,7 +959,7 @@ export class Parser {
           const last = Array.isArray(end) ? end[end.length - 1] : undefined
           if (last?.type === 'comment') end?.push(this.sourceToken)
           else seq.items.push({ start: [this.sourceToken] })
-        } else it.start.push(this.sourceToken)
+        } else it.start = addToken(it.start, this.sourceToken)
         return
       case 'space':
       case 'comment':
@@ -740,19 +975,19 @@ export class Parser {
               return
             }
           }
-          it.start.push(this.sourceToken)
+          it.start = addToken(it.start, this.sourceToken)
         }
         return
       case 'anchor':
       case 'tag':
         if (it.value || this.indent <= seq.indent) break
-        it.start.push(this.sourceToken)
+        it.start = addToken(it.start, this.sourceToken)
         return
       case 'seq-item-ind':
         if (this.indent !== seq.indent) break
         if (it.value || includesToken(it.start, 'seq-item-ind'))
           seq.items.push({ start: [this.sourceToken] })
-        else it.start.push(this.sourceToken)
+        else it.start = addToken(it.start, this.sourceToken)
         return
     }
     if (this.indent > seq.indent) {
@@ -762,16 +997,15 @@ export class Parser {
         return
       }
     }
-    yield* this.pop()
-    yield* this.step()
+    this.popAndRepeat()
   }
 
-  private *flowCollection(fc: FlowCollection) {
+  private flowCollection(fc: FlowCollection) {
     const it = fc.items[fc.items.length - 1]
     if (this.type === 'flow-error-end') {
       let top: Token | undefined
       do {
-        yield* this.pop()
+        this.pop()
         top = this.peek(1)
       } while (top?.type === 'flow-collection')
     } else if (fc.end.length === 0) {
@@ -779,13 +1013,13 @@ export class Parser {
         case 'comma':
         case 'explicit-key-ind':
           if (!it || it.sep) fc.items.push({ start: [this.sourceToken] })
-          else it.start.push(this.sourceToken)
+          else it.start = addToken(it.start, this.sourceToken)
           return
 
         case 'map-value-ind':
           if (!it || it.value)
             fc.items.push({ start: [], key: null, sep: [this.sourceToken] })
-          else if (it.sep) it.sep.push(this.sourceToken)
+          else if (it.sep) it.sep = addToken(it.sep, this.sourceToken)
           else Object.assign(it, { key: null, sep: [this.sourceToken] })
           return
 
@@ -795,8 +1029,8 @@ export class Parser {
         case 'anchor':
         case 'tag':
           if (!it || it.value) fc.items.push({ start: [this.sourceToken] })
-          else if (it.sep) it.sep.push(this.sourceToken)
-          else it.start.push(this.sourceToken)
+          else if (it.sep) it.sep = addToken(it.sep, this.sourceToken)
+          else it.start = addToken(it.start, this.sourceToken)
           return
 
         case 'alias':
@@ -819,8 +1053,7 @@ export class Parser {
       /* istanbul ignore else should not happen */
       if (bv) this.stack.push(bv)
       else {
-        yield* this.pop()
-        yield* this.step()
+        this.popAndRepeat()
       }
     } else {
       const parent = this.peek(2)
@@ -830,8 +1063,7 @@ export class Parser {
           (this.type === 'newline' &&
             !parent.items[parent.items.length - 1].sep))
       ) {
-        yield* this.pop()
-        yield* this.step()
+        this.popAndRepeat()
       } else if (
         this.type === 'map-value-ind' &&
         parent.type !== 'flow-collection'
@@ -850,7 +1082,7 @@ export class Parser {
         this.onKeyLine = true
         this.stack[this.stack.length - 1] = map
       } else {
-        yield* this.lineEnd(fc)
+        this.lineEnd(fc)
       }
     }
   }
@@ -858,13 +1090,6 @@ export class Parser {
   private flowScalar(
     type: 'alias' | 'scalar' | 'single-quoted-scalar' | 'double-quoted-scalar'
   ) {
-    if (this.onNewLine) {
-      let nl = this.source.indexOf('\n') + 1
-      while (nl !== 0) {
-        this.onNewLine(this.offset + nl)
-        nl = this.source.indexOf('\n', nl) + 1
-      }
-    }
     return {
       type,
       offset: this.offset,
@@ -938,15 +1163,15 @@ export class Parser {
     return start.every(st => st.type === 'newline' || st.type === 'space')
   }
 
-  private *documentEnd(docEnd: DocumentEnd) {
+  private documentEnd(docEnd: DocumentEnd) {
     if (this.type !== 'doc-mode') {
       if (docEnd.end) docEnd.end.push(this.sourceToken)
       else docEnd.end = [this.sourceToken]
-      if (this.type === 'newline') yield* this.pop()
+      if (this.type === 'newline') this.pop()
     }
   }
 
-  private *lineEnd(token: Document | FlowCollection | FlowScalar) {
+  private lineEnd(token: Document | FlowCollection | FlowScalar) {
     switch (this.type) {
       case 'comma':
       case 'doc-start':
@@ -954,8 +1179,7 @@ export class Parser {
       case 'flow-seq-end':
       case 'flow-map-end':
       case 'map-value-ind':
-        yield* this.pop()
-        yield* this.step()
+        this.popAndRepeat()
         break
       case 'newline':
         this.onKeyLine = false
@@ -966,7 +1190,7 @@ export class Parser {
         // all other values are errors
         if (token.end) token.end.push(this.sourceToken)
         else token.end = [this.sourceToken]
-        if (this.type === 'newline') yield* this.pop()
+        if (this.type === 'newline') this.pop()
     }
   }
 }

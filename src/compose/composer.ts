@@ -2,22 +2,18 @@ import { Directives } from '../doc/directives.ts'
 import { Document } from '../doc/Document.ts'
 import type { ErrorCode } from '../errors.ts'
 import { YAMLParseError, YAMLWarning } from '../errors.ts'
-import { isCollection, isPair } from '../nodes/identity.ts'
 import type { ParsedNode, Range } from '../nodes/Node.ts'
 import type {
   DocumentOptions,
   ParseOptions,
   SchemaOptions
 } from '../options.ts'
-import type { Token } from '../parse/cst.ts'
-import { composeDoc } from './compose-doc.ts'
+import type { SourceToken, Token } from '../parse/cst.ts'
+import { composeDoc, getFirstLineNode, prependComment } from './compose-doc.ts'
 import { resolveEnd } from './resolve-end.ts'
 
 type ErrorSource =
-  | number
-  | [number, number]
-  | Range
-  | { offset: number; source?: string }
+  number | [number, number] | Range | { offset: number; source?: string }
 
 export type ComposeErrorHandler = (
   source: ErrorSource,
@@ -42,10 +38,12 @@ function parsePrelude(prelude: string[]) {
   let comment = ''
   let atComment = false
   let afterEmptyLine = false
+  let startsWithEmptyLine = false
   for (let i = 0; i < prelude.length; ++i) {
     const source = prelude[i]
     switch (source[0]) {
       case '#':
+        if (comment === '') startsWithEmptyLine = afterEmptyLine
         comment +=
           (comment === '' ? '' : afterEmptyLine ? '\n\n' : '\n') +
           (source.substring(1) || ' ')
@@ -62,7 +60,7 @@ function parsePrelude(prelude: string[]) {
         atComment = false
     }
   }
-  return { comment, afterEmptyLine }
+  return { comment, afterEmptyLine, startsWithEmptyLine }
 }
 
 /**
@@ -84,6 +82,8 @@ export class Composer<
   private doc: Document.Parsed<Contents, Strict> | null = null
   private options: ParseOptions & DocumentOptions & SchemaOptions
   private atDirectives = false
+  /** The end of the last token that may follow a directive */
+  private offset = 0
   private prelude: string[] = []
   private errors: YAMLParseError[] = []
   private warnings: YAMLWarning[] = []
@@ -100,27 +100,33 @@ export class Composer<
     else this.errors.push(new YAMLParseError(pos, code, message))
   }
 
-  private decorate(doc: Document.Parsed<Contents, Strict>, afterDoc: boolean) {
-    const { comment, afterEmptyLine } = parsePrelude(this.prelude)
+  /** @param start - The tokens before the contents of `doc`, or `null` after it */
+  private decorate(
+    doc: Document.Parsed<Contents, Strict>,
+    start: SourceToken[] | null
+  ) {
+    const { comment, afterEmptyLine, startsWithEmptyLine } = parsePrelude(
+      this.prelude
+    )
     //console.log({ dc: doc.comment, prelude, comment })
     if (comment) {
       const dc = doc.contents
-      if (afterDoc) {
-        doc.comment = doc.comment ? `${doc.comment}\n${comment}` : comment
+      if (!start) {
+        const separator = startsWithEmptyLine ? '\n\n' : '\n'
+        doc.comment = doc.comment ? doc.comment + separator + comment : comment
       } else if (afterEmptyLine || doc.directives.docStart || !dc) {
         doc.commentBefore = comment
-      } else if (isCollection(dc) && !dc.flow && dc.items.length > 0) {
-        let it = dc.items[0]
-        if (isPair(it)) it = it.key
-        const cb = it.commentBefore
-        it.commentBefore = cb ? `${comment}\n${cb}` : comment
       } else {
-        const cb = dc.commentBefore
-        dc.commentBefore = cb ? `${comment}\n${cb}` : comment
+        // Before a tag or anchor, the comment can't be that of the first item
+        const hasProps = dc.tag || dc.anchor
+        // As elsewhere, the source has priority over the comment of a custom tag
+        if (hasProps && !start.some(({ type }) => type === 'comment'))
+          dc.commentBefore = undefined
+        prependComment(hasProps ? dc : getFirstLineNode(dc), comment)
       }
     }
 
-    if (afterDoc) {
+    if (!start) {
       for (let i = 0; i < this.errors.length; ++i)
         doc.errors.push(this.errors[i])
       for (let i = 0; i < this.warnings.length; ++i)
@@ -174,6 +180,7 @@ export class Composer<
     token: Token
   ): Generator<Document.Parsed<Contents, Strict>, void, unknown> {
     logToken(token)
+    if ('source' in token) this.offset = token.offset + token.source.length
     switch (token.type) {
       case 'directive':
         this.directives.add(token.source, (offset, message, warning) => {
@@ -197,7 +204,7 @@ export class Composer<
             'MISSING_CHAR',
             'Missing directives-end/doc-start indicator line'
           )
-        this.decorate(doc, false)
+        this.decorate(doc, token.start)
         if (this.doc) yield this.doc
         this.doc = doc
         this.atDirectives = false
@@ -238,7 +245,7 @@ export class Composer<
           this.doc.options.strict,
           this.onError
         )
-        this.decorate(this.doc, true)
+        this.decorate(this.doc, null)
         if (end.comment) {
           const dc = this.doc.comment
           this.doc.comment = dc ? `${dc}\n${end.comment}` : end.comment
@@ -267,8 +274,14 @@ export class Composer<
     forceDoc = false,
     endOffset = -1
   ): Generator<Document.Parsed<Contents, Strict>, void, unknown> {
+    if (this.atDirectives)
+      this.onError(
+        endOffset < 0 ? this.offset : endOffset,
+        'MISSING_CHAR',
+        'Missing directives-end indicator line'
+      )
     if (this.doc) {
-      this.decorate(this.doc, true)
+      this.decorate(this.doc, null)
       yield this.doc
       this.doc = null
     } else if (forceDoc) {
@@ -277,14 +290,8 @@ export class Composer<
         Contents,
         Strict
       >
-      if (this.atDirectives)
-        this.onError(
-          endOffset,
-          'MISSING_CHAR',
-          'Missing directives-end indicator line'
-        )
       doc.range = [0, endOffset, endOffset]
-      this.decorate(doc, false)
+      this.decorate(doc, [])
       yield doc
     }
   }

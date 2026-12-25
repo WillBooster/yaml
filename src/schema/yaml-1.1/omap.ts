@@ -11,16 +11,23 @@ import { createPairs, resolvePairs } from './pairs.ts'
 export class YAMLOMap extends YAMLSeq {
   static tag = 'tag:yaml.org,2002:omap'
 
-  constructor() {
-    super()
+  constructor(schema?: Schema) {
+    super(schema)
     this.tag = YAMLOMap.tag
+    bindMapMethods(this, mapMethods)
   }
 
-  add: typeof YAMLMap.prototype.add = YAMLMap.prototype.add.bind(this)
-  delete: typeof YAMLMap.prototype.delete = YAMLMap.prototype.delete.bind(this)
-  get: typeof YAMLMap.prototype.get = YAMLMap.prototype.get.bind(this)
-  has: typeof YAMLMap.prototype.has = YAMLMap.prototype.has.bind(this)
-  set: typeof YAMLMap.prototype.set = YAMLMap.prototype.set.bind(this)
+  declare add: typeof YAMLMap.prototype.add
+  declare delete: typeof YAMLMap.prototype.delete
+  declare get: typeof YAMLMap.prototype.get
+  declare has: typeof YAMLMap.prototype.has
+  declare set: typeof YAMLMap.prototype.set
+
+  clone(schema?: Schema): YAMLOMap {
+    const copy = super.clone(schema) as YAMLOMap
+    rebindMapMethods(copy, this)
+    return copy
+  }
 
   /**
    * If `ctx` is given, the return type is actually `Map<unknown, unknown>`,
@@ -51,10 +58,44 @@ export class YAMLOMap extends YAMLSeq {
     ctx: CreateNodeContext
   ): YAMLOMap {
     const pairs = createPairs(schema, iterable, ctx)
-    const omap = new this()
+    const omap = new this(schema)
     omap.items = pairs.items
     return omap
   }
+}
+
+type MapMethod = 'add' | 'delete' | 'get' | 'has' | 'set'
+const mapMethods: MapMethod[] = ['add', 'delete', 'get', 'has', 'set']
+const boundMethods = new WeakMap<
+  YAMLOMap,
+  Partial<Record<MapMethod, unknown>>
+>()
+
+function bindMapMethods(omap: YAMLOMap, names: MapMethod[]) {
+  const bound = { ...boundMethods.get(omap) }
+  for (const name of names) {
+    const value = (YAMLMap.prototype[name] as () => unknown).bind(omap)
+    const isNew = !Object.prototype.hasOwnProperty.call(omap, name)
+    // Users may have made a method read-only, which an assignment can't change
+    const attributes = isNew && {
+      configurable: true,
+      enumerable: true,
+      writable: true
+    }
+    if (Reflect.defineProperty(omap, name, { ...attributes, value }))
+      bound[name] = value
+  }
+  boundMethods.set(omap, bound)
+}
+
+/** Binds the methods that were copied from `source`, but not those of users. */
+function rebindMapMethods(copy: YAMLOMap, source: YAMLSeq) {
+  if (!(source instanceof YAMLOMap)) return
+  const bound = boundMethods.get(source)
+  bindMapMethods(
+    copy,
+    mapMethods.filter(name => bound?.[name] === source[name])
+  )
 }
 
 export const omap: CollectionTag = {
@@ -76,7 +117,9 @@ export const omap: CollectionTag = {
         }
       }
     }
-    return Object.assign(new YAMLOMap(), pairs)
+    const omap = Object.assign(new YAMLOMap(seq.schema), pairs)
+    rebindMapMethods(omap, pairs)
+    return omap
   },
   createNode: (schema, iterable, ctx) => YAMLOMap.from(schema, iterable, ctx)
 }
