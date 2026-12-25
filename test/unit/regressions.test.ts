@@ -771,6 +771,23 @@ test.each(['x\n', '"x"\n', '|\n  x\n', '|+\n  x\n\n', '[ a ]\n', 'a: 1\n', '- a\
   }
 );
 
+test('a document comment stays out of the last key of a value that is not a node yet', () => {
+  const options = { logLevel: 'silent', version: '1.1' } as const;
+  const map = YAML.parseDocument('? - a\n').contents;
+  const write = (value: unknown): string => {
+    const doc = YAML.parseDocument('config: []\n...\n', options);
+    doc.set('config', value);
+    doc.comment = ' first\n last';
+    return doc.toString();
+  };
+  for (const value of [[map], new Set([['a']]), { b: [map] }]) {
+    expect(write(value)).toMatch(/\n\.{3}\n# first\n# last\n$/);
+  }
+  for (const value of [[map, 'c'], { b: map, c: [] }, { b: map, c: undefined, d: 1 }]) {
+    expect(write(value)).toMatch(/\n# first\n# last\n\.{3}\n$/);
+  }
+});
+
 test('an empty line between comments before an end marker stays', () => {
   const source = '- a\n# first\n\n# second\n...\n';
   expect(YAML.parseDocument(source).toString()).toBe(source);

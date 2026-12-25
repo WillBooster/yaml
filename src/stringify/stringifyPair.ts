@@ -1,18 +1,16 @@
 import { isCollection, isNode, isScalar, isSeq } from '../nodes/identity.ts'
 import type { Pair } from '../nodes/Pair.ts'
 import { Scalar } from '../nodes/Scalar.ts'
-import type { LoneKeyKind, StringifyContext } from './stringify.ts'
+import type { StringifyContext, TextEndKind } from './stringify.ts'
 import { stringify } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
 
 export function stringifyPair(
-  pair: Readonly<Pair>,
+  { key, value }: Readonly<Pair>,
   ctx: StringifyContext,
   onComment?: () => void,
   onChompKeep?: () => void
 ) {
-  const { key } = pair
-  let { value } = pair
   const {
     allNullValues,
     doc,
@@ -78,10 +76,7 @@ export function stringifyPair(
       return str === '' ? '?' : explicitKey ? `? ${str}` : str
     }
   } else if ((allNullValues && !simpleKeys) || (value == null && explicitKey)) {
-    if (ctx.lastLoneKey) {
-      ctx.lastLoneKey.pair = pair
-      ctx.lastLoneKey.kind = getLoneKeyKind(str, isKeyCollection)
-    }
+    if (ctx.textEnd) ctx.textEnd.kind = getKeyKind(str, isKeyCollection)
     str = `? ${str}`
     if (keyComment && !keyCommentDone) {
       str += lineComment(str, ctx.indent, commentString(keyComment))
@@ -187,12 +182,12 @@ export function stringifyPair(
   return str
 }
 
-function getLoneKeyKind(str: string, isCollection: boolean): LoneKeyKind {
+function getKeyKind(str: string, isCollection: boolean): TextEndKind {
   const content = str.replace(
     /^(?:(?:[&!][^ \t\r\n]*|#[^\r\n]*)(?:[ \t\r\n]+|$))+/,
     ''
   )
-  if (isCollection) return /^[[{]/.test(content) ? 'closed' : 'open'
-  if (!content) return 'open'
-  return /^[|>]/.test(content) ? 'block scalar' : 'closed'
+  if (isCollection) return /^[[{]/.test(content) ? 'closed' : 'open key'
+  if (!content) return 'open key'
+  return /^[|>]/.test(content) ? 'block scalar key' : 'closed'
 }

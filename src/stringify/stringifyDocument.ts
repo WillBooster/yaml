@@ -1,11 +1,10 @@
 import type { Document } from '../doc/Document.ts'
-import { isCollection, isNode, isPair } from '../nodes/identity.ts'
+import { isNode } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
 import {
   createStringifyContext,
   stringify,
-  type LoneKeyKind,
   type StringifyContext
 } from './stringify.ts'
 import { indentComment, lineComment } from './stringifyComment.ts'
@@ -27,7 +26,7 @@ export function stringifyDocument(
 
   const ctx: StringifyContext = createStringifyContext(doc, options)
   const { commentString } = ctx.options
-  if (doc.comment) ctx.lastLoneKey = { kind: 'closed' }
+  if (doc.comment) ctx.textEnd = { kind: 'closed' }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -77,9 +76,9 @@ export function stringifyDocument(
   } else {
     lines.push(stringify(doc.contents, ctx))
   }
-  const loneKey = getKindOfLastKey(doc.contents, ctx)
+  const end = ctx.textEnd?.kind
   const isKeyOpen =
-    loneKey === 'open' || (loneKey === 'block scalar' && chompKeep)
+    end === 'open key' || (end === 'block scalar key' && chompKeep)
   if (doc.directives?.docEnd || isKeyOpen) {
     const footer = doc.comment ? commentString(doc.comment) : ''
     if (!/[\r\n]/.test(footer)) {
@@ -88,7 +87,7 @@ export function stringifyDocument(
       lines.push('...', indentComment(footer, ''))
     } else {
       // After the marker, the lines would belong to the next document
-      if (loneKey === 'block scalar') lines.push('')
+      if (end === 'block scalar key') lines.push('')
       pushFooter(lines, footer, chompKeep)
       lines.push('...')
     }
@@ -112,16 +111,4 @@ function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
   // A block scalar that keeps its line breaks would also keep the empty lines
   if (chompKeep) footer = footer.replace(/^[\r\n]+/, '')
   if (footer || !chompKeep) lines.push(indentComment(footer, ''))
-}
-
-function getKindOfLastKey(
-  node: unknown,
-  { lastLoneKey }: StringifyContext
-): LoneKeyKind {
-  while (lastLoneKey?.pair && isCollection(node)) {
-    const item: unknown = node.items[node.items.length - 1]
-    if (item === lastLoneKey.pair) return lastLoneKey.kind
-    node = isPair(item) ? item.value : item
-  }
-  return 'closed'
 }

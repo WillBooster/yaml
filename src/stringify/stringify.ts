@@ -9,7 +9,6 @@ import {
   isScalar
 } from '../nodes/identity.ts'
 import type { Node } from '../nodes/Node.ts'
-import type { Pair } from '../nodes/Pair.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
 import { hasOnlyBuiltinTests, isUnresolvedBy } from '../schema/tags.ts'
@@ -18,10 +17,10 @@ import { stringifyComment } from './stringifyComment.ts'
 import { stringifyString } from './stringifyString.ts'
 
 /**
- * A comment after an `open` key is read as a part of it, and so is one after a `block scalar` without an empty line
- * between them.
+ * After a key without a value indicator, a comment may be read as a part of it: always if it is `open`, and only without
+ * an empty line between them if it is a `block scalar`.
  */
-export type LoneKeyKind = 'closed' | 'block scalar' | 'open'
+export type TextEndKind = 'closed' | 'block scalar key' | 'open key'
 
 export type StringifyContext = {
   actualString?: boolean
@@ -32,8 +31,8 @@ export type StringifyContext = {
   doc: Document
   forceBlockIndent?: boolean
   implicitKey?: boolean
-  /** The pair that was last written without a value indicator, recorded if the document has a comment */
-  lastLoneKey?: { pair?: Readonly<Pair>; kind: LoneKeyKind }
+  /** How the text written so far ends, tracked if the document has a comment */
+  textEnd?: { kind: TextEndKind }
   indent: string
   indentStep: string
   indentAtStart?: number
@@ -181,6 +180,7 @@ export function stringify(
   onChompKeep?: () => void
 ): string {
   if (isPair(item)) return item.toString(ctx, onComment, onChompKeep)
+  if (ctx.textEnd) ctx.textEnd.kind = 'closed'
   if (isAlias(item)) {
     if (ctx.doc.directives) return item.toString(ctx)
 
