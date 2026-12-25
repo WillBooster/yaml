@@ -207,7 +207,8 @@ function endsWithScalar(text: string, scalar: string): boolean {
 }
 
 function endsInKeptScalar(text: string): boolean {
-  if (!/[|>][1-9]?\+/.test(text)) return false // skips the lexer
+  // Without the header of such a scalar, there is no need for the lexer
+  if (!/(?:^|\s)[|>][1-9]?\+[1-9]?(?:\s|$)/.test(text)) return false
   const lexemes = [...new Lexer().lex(text + '\n')]
   if (lexemes[lexemes.length - 2] !== SCALAR) return false
   // No lexeme between the header and the contents starts like a header
