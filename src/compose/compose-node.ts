@@ -15,6 +15,11 @@ export interface ComposeContext {
   atKey: boolean
   atRoot: boolean
   directives: Directives
+  /**
+   * Within a key that is a collection. Its text with the comments is the name
+   * of an object property, so these must not be moved.
+   */
+  inKey: boolean
   /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
   onlyBuiltinTests: boolean
   options: Readonly<Required<Omit<ParseOptions, 'lineCounter'>>>

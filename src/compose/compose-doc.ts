@@ -33,6 +33,7 @@ export function composeDoc<
   const doc = new Document(undefined, opts) as Document.Parsed<Contents, Strict>
   const ctx: ComposeContext = {
     atKey: false,
+    inKey: false,
     atRoot: true,
     directives: doc.directives,
     onlyBuiltinTests: hasOnlyBuiltinTests(doc.schema.tags),

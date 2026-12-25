@@ -77,14 +77,17 @@ export function resolveBlockMap(
     }
 
     // key value
+    const { inKey } = ctx
     ctx.atKey = true
+    ctx.inKey = true
     const keyStart = keyProps.end
     const keyNode = key
       ? composeNode(ctx, key, keyProps, onError)
       : composeEmptyNode(ctx, keyStart, start, null, keyProps, onError)
     if (ctx.schema.compat) flowIndentCheck(bm.indent, key, onError)
     ctx.atKey = false
-    if (!key && keyProps.comment)
+    ctx.inKey = inKey
+    if (!key && keyProps.comment && !inKey)
       splitEmptyNodeComment(keyNode, start, keyProps.found)
 
     if (mapIncludes(keyNode))
