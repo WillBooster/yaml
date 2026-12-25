@@ -1393,7 +1393,10 @@ test.each(['k', ':k', '-k', '?k', '- k', ': k', '"k', 'a,"'])(
           doc.comment = ' first\n last';
           const text = doc.toString({ indent });
           expect(text).not.toContain('...');
-          expect(YAML.parse(text)).toEqual(contents);
+          const res = YAML.parseDocument(text);
+          expect(res.toJS()).toEqual(contents);
+          // The comment that ends the contents may become a part of it
+          expect(res.comment?.endsWith(' first\n last')).toBe(true);
           // White space as the comment of a node would be a part of a scalar that ends the contents
           if (!inner) expect(YAML.parse(doc.toString({ indent, commentString: () => ' ' }))).toEqual(contents);
         }
