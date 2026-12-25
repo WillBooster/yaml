@@ -190,5 +190,6 @@ function getKeyKind(
   if (content === undefined) return 'closed'
   if (isCollection) return /^[[{]/.test(content) ? 'closed' : 'open key'
   if (!content) return 'open key'
-  return /^[|>]/.test(content) ? 'block scalar key' : 'closed'
+  // A custom tag may write a comment before the header of a block scalar
+  return /^[|>#]/.test(content) ? 'block scalar key' : 'closed'
 }

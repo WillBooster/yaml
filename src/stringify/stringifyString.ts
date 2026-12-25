@@ -224,8 +224,7 @@ function blockString(
           : !lineLengthOverLimit(value, lineWidth, indent.length)
   if (!value) {
     // Without an indicator, a comment after the document would be its content
-    const needsIndicator =
-      ctx.forceBlockIndent && !ctx.indent && !ctx.isFooterOnMarker
+    const needsIndicator = ctx.forceBlockIndent && !ctx.indent
     let header = needsIndicator ? '2' : ''
     if (comment) {
       header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))

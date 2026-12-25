@@ -793,6 +793,32 @@ test('a document comment stays out of the last key of a value that is not a node
   }
 });
 
+test.each(['', '...\n'])('comments are formatted once and in order before %j', (end) => {
+  const doc = YAML.parseDocument(`# heading\n\na: 1 # value\n${end}`);
+  doc.comment = ' footer';
+  let count = 0;
+  const text = doc.toString({ commentString: (comment) => `#${comment} ${++count}` });
+  expect(text.match(/#.*/g)).toEqual(['# heading 1', '# value 2', '# footer 3']);
+});
+
+test.each(['|+', '>+', '|', '>-'])('a document comment stays out of a key written as a comment and %s', (header) => {
+  const tag: YAML.ScalarTag = {
+    tag: '!custom',
+    resolve: (value) => value,
+    stringify: (_item, ctx, _onComment, onChompKeep) => {
+      if (header.endsWith('+')) onChompKeep?.();
+      return `# header\n${ctx.indent}${header}\n${ctx.indent}  x\n`;
+    },
+  };
+  const options: YAML.SchemaOptions & YAML.DocumentOptions = { customTags: [tag], logLevel: 'silent' };
+  const lastLine = header.endsWith('+') ? '\n' : '';
+  const doc = YAML.parseDocument(`? !custom ${header}\n  x\n${lastLine}...\n`, options);
+  doc.comment = ' first\n last';
+  const newDoc = YAML.parseDocument(doc.toString(), options);
+  expect(newDoc.comment).toBe(doc.comment);
+  expect(Object.keys(newDoc.toJS() as object)).toEqual(Object.keys(doc.toJS() as object));
+});
+
 test('an empty line between comments before an end marker stays', () => {
   const source = '- a\n# first\n\n# second\n...\n';
   expect(YAML.parseDocument(source).toString()).toBe(source);

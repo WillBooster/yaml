@@ -26,11 +26,7 @@ export function stringifyDocument(
 
   const ctx: StringifyContext = createStringifyContext(doc, options)
   const { commentString } = ctx.options
-  const footer = doc.comment ? commentString(doc.comment) : ''
-  if (doc.comment) {
-    ctx.textEnd = { kind: 'closed' }
-    ctx.isFooterOnMarker = doc.directives?.docEnd && !/[\r\n]/.test(footer)
-  }
+  if (doc.comment) ctx.textEnd = { kind: 'closed' }
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -84,6 +80,7 @@ export function stringifyDocument(
   const isKeyOpen =
     end === 'open key' || (end === 'block scalar key' && chompKeep)
   if (doc.directives?.docEnd || isKeyOpen) {
+    const footer = doc.comment ? commentString(doc.comment) : ''
     if (!/[\r\n]/.test(footer)) {
       lines.push(footer ? `... ${footer}` : '...')
     } else if (isKeyOpen) {
