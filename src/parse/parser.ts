@@ -460,8 +460,11 @@ export class Parser {
     let start = splitAtComment(list, top.indent)
     if (!start && (!onlyComment || list.some(isRootComment)))
       start = splitAtEmptyLine(list, indent)
-    if (start)
-      for (const part of splitByIndent(start)) top.items.push({ start: part })
+    if (!start) return
+    // The next item of a sequence must follow all of the comments before it
+    const continues = this.type === 'seq-item-ind' && this.indent === top.indent
+    for (const part of continues ? [start] : splitByIndent(start))
+      top.items.push({ start: part })
   }
 
   private pop(error?: Token): void {

@@ -529,3 +529,9 @@ test('control characters after a document end marker line are reported for the n
 test('comments with decreasing indents after an empty value in a sequence are all kept', () => {
   expect(YAML.parseDocument('- - a:\n   # c\n  # d\n').toString()).toBe('- - a:\n  # c\n  # d\n');
 });
+
+test('comments with decreasing indents between sequence items stay before the next item', () => {
+  const doc = YAML.parseDocument('a:\n  - \n  # c\n# d\n  - b\n');
+  expect(doc.toString()).toBe('a:\n  - \n  # c\n  # d\n  - b\n');
+  expect((doc.get('a') as YAML.YAMLSeq).range).toEqual([5, 24, 24]);
+});
