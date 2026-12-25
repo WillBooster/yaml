@@ -8,7 +8,8 @@ const quiet = { logLevel: 'silent' } as const;
 
 /**
  * Each case took quadratic time or worse in `yaml` 2.9.1. For the ordered map and the errors on one line, that only
- * exceeds the limit of the test at larger sizes.
+ * exceeds the limit of the test at larger sizes. The exception is the case of comments after nested collections: it
+ * guards the parser against scanning the comments again for each collection that it moves them out of.
  */
 const cases: Record<string, (size: number) => () => unknown> = {
   'block map keys': (size) => prepareParse(repeat(size, (i) => `k${i}: 1\n`)),
