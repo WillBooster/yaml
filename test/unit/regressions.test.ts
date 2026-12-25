@@ -802,13 +802,15 @@ test.each(['', '...\n'])('comments are formatted once and in order before %j', (
 });
 
 test.each(['|+', '>+', '|', '>-'])('a document comment stays out of a key that a tag writes as %s', (header) => {
-  for (const start of ['', '# header\n', ' # header\n', '\t# header\n', '\n', ' \n\n']) {
+  const starts = ['', '# header\n', ' # header\n', '\t# header\n', '\n', ' \n\n'];
+  const anchors = ['&key ', '&key\t', '&key\n', '&key # header\n', '# header\n&key ', '\n&k\u{A0}y '];
+  for (const start of [...starts, ...anchors]) {
     const tag: YAML.ScalarTag = {
       tag: '!custom',
       resolve: (value) => value,
       stringify: (_item, ctx, _onComment, onChompKeep) => {
         if (header.endsWith('+')) onChompKeep?.();
-        return `${start}${start && ctx.indent}${header}\n${ctx.indent}  x\n`;
+        return `${start.replaceAll('\n', `\n${ctx.indent}`)}${header}\n${ctx.indent}  x\n`;
       },
     };
     const options: YAML.SchemaOptions & YAML.DocumentOptions = { customTags: [tag], logLevel: 'silent' };
@@ -821,7 +823,7 @@ test.each(['|+', '>+', '|', '>-'])('a document comment stays out of a key that a
   }
 });
 
-test.each(['', '# note', ' # note', ' ', '\t'])(
+test.each(['', '# note', ' # note', ' ', '\t', '&key', ' &key # note'])(
   'a document comment stays out of a key that a tag writes as %j',
   (key) => {
     const tag: YAML.ScalarTag = { tag: '!custom', resolve: (value) => value, stringify: () => key };

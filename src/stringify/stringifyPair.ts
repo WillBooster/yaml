@@ -188,8 +188,11 @@ function getKeyKind(
   isCollection: boolean
 ): TextEndKind {
   if (content === undefined) return 'closed'
-  // Custom tags may write white space and comments first
-  const firstChar = content.replace(/^(?:[ \t\r\n]|#[^\r\n]*)+/, '')[0]
+  // Custom tags may write white space, comments, anchors, and tags first
+  const firstChar = content.replace(
+    /^(?:[ \t\r\n]|#[^\r\n]*|[&!][^ \t\r\n]*)+/,
+    ''
+  )[0]
   if (isCollection)
     return firstChar === '[' || firstChar === '{' ? 'closed' : 'open key'
   if (!firstChar) return 'open key'
