@@ -77,7 +77,7 @@ export function stringifyDocument(
   } else {
     lines.push(stringify(doc.contents, ctx))
   }
-  const loneKey = doc.comment ? getLoneKeyKind(doc.contents, options) : 'none'
+  const loneKey = doc.comment ? getLoneKeyKind(doc.contents, ctx) : 'none'
   const isKeyOpen =
     loneKey === 'open' || (loneKey === 'block scalar' && chompKeep)
   if (doc.directives?.docEnd || isKeyOpen) {
@@ -121,11 +121,10 @@ function pushFooter(lines: string[], footer: string, chompKeep: boolean) {
  */
 function getLoneKeyKind(
   node: unknown,
-  { collectionStyle = 'any' }: ToStringOptions
+  { inFlow }: StringifyContext
 ): 'none' | 'block scalar' | 'open' {
   const isBlock = ({ flow, items }: Collection) =>
-    items.length > 0 &&
-    (collectionStyle === 'any' ? !flow : collectionStyle === 'block')
+    items.length > 0 && !(inFlow ?? flow)
   while (isCollection(node) && isBlock(node)) {
     const item: unknown = node.items[node.items.length - 1]
     if (!isPair(item)) node = item

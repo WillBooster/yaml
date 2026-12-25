@@ -728,7 +728,14 @@ test.each([
   for (const end of ['', '...\n']) {
     const doc = YAML.parseDocument(source + end, options);
     doc.comment = ' first\n second';
-    const newDoc = YAML.parseDocument(doc.toString(style), options);
+    const text = doc.toString(style);
+    const docWithDefaults = YAML.parseDocument(source + end, {
+      ...options,
+      toStringDefaults: style,
+    });
+    docWithDefaults.comment = doc.comment;
+    expect(docWithDefaults.toString()).toBe(text);
+    const newDoc = YAML.parseDocument(text, options);
     expect(newDoc.errors).toEqual([]);
     expect(newDoc.toJS()).toEqual(doc.toJS());
     expect(newDoc.comment).toBe(doc.comment);
