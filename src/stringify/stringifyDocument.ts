@@ -113,11 +113,6 @@ export function stringifyDocument(
     const text = footer || commentString(comment)
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
     else lines.push(text ? `... ${text}` : '...')
-  } else if (hasMarker) {
-    // After the marker, the lines would belong to the next document
-    if (end === 'block scalar') lines.push('')
-    pushFooter(lines, footer, chompKeep)
-    lines.push('...')
   } else {
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
@@ -131,6 +126,8 @@ export function stringifyDocument(
         lines.push('')
       pushFooter(lines, commentString(source), chompKeep)
     }
+    // After the marker, the lines would belong to the next document
+    if (hasMarker) lines.push('...')
   }
   return lines.join('\n') + '\n'
 }

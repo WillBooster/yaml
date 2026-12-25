@@ -1120,12 +1120,20 @@ test('a formatter may remove the comment that it formats', () => {
       return `#${comment}\n# y`;
     },
   });
-  expect(text).toBe('a: 1\n# x\n# y\n...\n');
+  expect(text).toBe('a: 1\n\n# x\n# y\n...\n');
 });
 
-test('an empty line between comments before an end marker stays', () => {
-  const source = '- a\n# first\n\n# second\n...\n';
-  expect(YAML.parseDocument(source).toString()).toBe(source);
+test.each(['- a\n\n# first\n\n# second\n...\n', 'a:\n\n# first\n# last\n...\n'])(
+  'the empty lines around comments before an end marker stay in %j',
+  (source) => {
+    expect(YAML.parseDocument(source).toString()).toBe(source);
+  }
+);
+
+test('comments after an end marker move before it once', () => {
+  const text = YAML.parseDocument('a:\n\n... # first\n# last\n').toString();
+  expect(text).toBe('a:\n\n# first\n# last\n...\n');
+  expect(YAML.parseDocument(text).toString()).toBe(text);
 });
 
 test('a custom tag with the resolver of a built-in one uses its own stringifier', () => {
