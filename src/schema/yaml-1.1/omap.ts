@@ -14,7 +14,7 @@ export class YAMLOMap extends YAMLSeq {
   constructor(schema?: Schema) {
     super(schema)
     this.tag = YAMLOMap.tag
-    for (const name of mapMethods) bindMapMethod(this, name)
+    bindMapMethods(this, mapMethods)
   }
 
   declare add: typeof YAMLMap.prototype.add
@@ -25,9 +25,7 @@ export class YAMLOMap extends YAMLSeq {
 
   clone(schema?: Schema): YAMLOMap {
     const copy = super.clone(schema) as YAMLOMap
-    // Users may have replaced some of the methods
-    for (const name of mapMethods)
-      if (boundMethods.has(copy[name])) bindMapMethod(copy, name)
+    rebindMapMethods(copy, this)
     return copy
   }
 
@@ -66,13 +64,29 @@ export class YAMLOMap extends YAMLSeq {
   }
 }
 
-const mapMethods = ['add', 'delete', 'get', 'has', 'set'] as const
-const boundMethods = new WeakSet<object>()
+type MapMethod = 'add' | 'delete' | 'get' | 'has' | 'set'
+const mapMethods: MapMethod[] = ['add', 'delete', 'get', 'has', 'set']
+const boundMethods = new WeakMap<
+  YAMLOMap,
+  Partial<Record<MapMethod, unknown>>
+>()
 
-function bindMapMethod(omap: YAMLOMap, name: (typeof mapMethods)[number]) {
-  const method = (YAMLMap.prototype[name] as () => unknown).bind(omap)
-  boundMethods.add(method)
-  ;(omap as unknown as Record<string, unknown>)[name] = method
+function bindMapMethods(omap: YAMLOMap, names: MapMethod[]) {
+  const bound: Partial<Record<MapMethod, unknown>> = {}
+  for (const name of names)
+    bound[name] = (YAMLMap.prototype[name] as () => unknown).bind(omap)
+  Object.assign(omap, bound)
+  boundMethods.set(omap, { ...boundMethods.get(omap), ...bound })
+}
+
+/** Binds the methods that were copied from `source`, but not those of users. */
+function rebindMapMethods(copy: YAMLOMap, source: YAMLSeq) {
+  if (!(source instanceof YAMLOMap)) return
+  const bound = boundMethods.get(source)
+  bindMapMethods(
+    copy,
+    mapMethods.filter(name => bound?.[name] === source[name])
+  )
 }
 
 export const omap: CollectionTag = {
@@ -94,7 +108,9 @@ export const omap: CollectionTag = {
         }
       }
     }
-    return Object.assign(new YAMLOMap(seq.schema), pairs)
+    const omap = Object.assign(new YAMLOMap(seq.schema), pairs)
+    rebindMapMethods(omap, pairs)
+    return omap
   },
   createNode: (schema, iterable, ctx) => YAMLOMap.from(schema, iterable, ctx)
 }
