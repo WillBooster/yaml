@@ -33,12 +33,16 @@ import {
  * - `block scalar`: as in `open` without an empty line before it
  * - `empty`: the text has no node
  */
+type TextEnd =
+  'closed' | 'open' | 'open scalar' | 'kept scalar' | 'block scalar' | 'empty'
+
 /** Matches the first line of an item of a block collection. */
 const ITEM =
   /^(?:[-?:](?:\s|$)|(?:[!&]\S*\s+)*(?:"(?:[^"\\]|\\.)*"\s*|'(?:[^']|'')*'\s*|[^"'|>].*?):(?:\s|$))/
 
-type TextEnd =
-  'closed' | 'open' | 'open scalar' | 'kept scalar' | 'block scalar' | 'empty'
+/** Matches a line with a flow collection that ends in it. */
+const FLOW_LINE =
+  /^( *(?:[-?:] +)*(?:(?:[!&]\S*\s+)*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'|>[{:#](?:[^:#]|:(?=\S))*): +)?(?:[!&]\S*\s+)*)[[{][^#]*[\]}]( +#.*)?$/
 
 export function stringifyDocument(
   doc: Readonly<Document<Node, boolean>>,
@@ -251,8 +255,9 @@ function endsWithOpenComment(text: string): boolean {
  * last node and the first lines of its parents can.
  */
 function getLastNode(text: string): string {
-  // The contents of a root block scalar may be unindented
-  if (/^(?:--- )?(?:[!&]\S*\s+)*[|>]/.test(text)) return text
+  // The lines of a root scalar may be unindented
+  const root = text.replace(/^(?:--- )?(?:[!&]\S*\s+)*/, '')
+  if (!/^[[{]/.test(root) && !ITEM.test(root)) return text
   if (text.includes('\r')) text = text.replace(/\r\n?/g, '\n')
   const lines: string[] = []
   let minIndent = Infinity
@@ -295,7 +300,10 @@ function getLastNode(text: string): string {
     }
     end = start - 1
   }
-  return lines.reverse().join('\n')
+  return lines
+    .reverse()
+    .map(line => line.replace(FLOW_LINE, '$1[]$2'))
+    .join('\n')
 }
 
 /** Leaves out another child, of which the next lines would be missing. */
