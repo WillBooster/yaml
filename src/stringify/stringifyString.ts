@@ -222,10 +222,13 @@ function blockString(
         : type === Scalar.BLOCK_LITERAL
           ? true
           : !lineLengthOverLimit(value, lineWidth, indent.length)
+  // Without an indicator, a comment after a document of only line breaks would
+  // be its content
+  const needsIndicator =
+    startWithSpace ||
+    (ctx.forceBlockIndent && !ctx.indent && /^\n*$/.test(value))
   if (!value) {
-    // Without an indicator, a comment after the document would be its content
-    const needsIndicator = ctx.forceBlockIndent && !ctx.indent
-    let header = needsIndicator ? '2' : ''
+    let header = needsIndicator ? String(indentSize) : ''
     if (comment) {
       header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
       if (onComment) onComment()
@@ -274,7 +277,7 @@ function blockString(
   }
 
   // Leading | or > is added later
-  let header = (startWithSpace ? indentSize : '') + chomp
+  let header = (needsIndicator ? indentSize : '') + chomp
   if (comment) {
     header += ' ' + commentString(comment.replace(/ ?[\r\n]+/g, ' '))
     if (onComment) onComment()
