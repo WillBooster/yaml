@@ -27,6 +27,10 @@ const cases: Record<string, (size: number) => () => unknown> = {
       repeat(size, (i) => `? [&a${i} x]\n: 1\n`),
       quiet
     ),
+  'comments after nested collections': (size) => {
+    const source = `${'- '.repeat(size / 4)}\n${'# x\n'.repeat(size * 4)}- 1\n`;
+    return () => [...new YAML.Parser().parse(source)];
+  },
   'errors on one line': (size) => () => YAML.parseDocument(`[${'@a, '.repeat(size)}]`),
   'repeated objects to write': (size) => {
     const items = Array.from({ length: size }, () => ({}));

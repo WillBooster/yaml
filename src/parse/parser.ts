@@ -444,6 +444,23 @@ export class Parser {
     if (start) top.items.push({ start })
   }
 
+  /** Of the array that `pop()` last moved, which it may move again for each parent */
+  private movedStart?: { list: SourceToken[]; length: number; indent: number }
+
+  /** @returns the largest indent of the comments, or `NaN` if `list` has more than space and comments */
+  private getCommentIndent(list: SourceToken[]) {
+    const moved = this.movedStart
+    if (moved?.list === list && moved.length === list.length)
+      return moved.indent
+    let indent = -1
+    if (findNonEmptyIndex(list) !== -1) indent = NaN
+    else
+      for (const st of list)
+        if (st.type === 'comment') indent = Math.max(indent, st.indent)
+    this.movedStart = { list, length: list.length, indent }
+    return indent
+  }
+
   private pop(error?: Token): void {
     const token = error ?? this.stack.pop()
     /* istanbul ignore if should not happen */
@@ -526,11 +543,8 @@ export class Parser {
           !last.sep &&
           !last.value &&
           last.start.length > 0 &&
-          findNonEmptyIndex(last.start) === -1 &&
-          (token.indent === 0 ||
-            last.start.every(
-              st => st.type !== 'comment' || st.indent <= maxIndent
-            ))
+          this.getCommentIndent(last.start) <=
+            (token.indent === 0 ? Infinity : maxIndent)
         ) {
           if (top.type === 'document') top.end = last.start
           else top.items.push({ start: last.start })
