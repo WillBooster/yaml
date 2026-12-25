@@ -263,7 +263,7 @@ function endsWithOpenComment(text: string): boolean {
 function getLastNode(text: string): string {
   // The lines of a root scalar may be unindented
   const root = text.replace(
-    /^(?:[ \t]*(?:#[^\r\n]*)?[\r\n]+| *(?:--- )?[!&][^ \t\r\n]*[ \t\r\n]+)*(?: *--- )? */,
+    /^(?:[ \t\r\n]+|#[^\r\n]*|(?:---|[!&][^ \t\r\n]*)(?=[ \t\r\n]))*/,
     ''
   )
   if (!/^[[{]/.test(root) && !ITEM.test(root)) return text
