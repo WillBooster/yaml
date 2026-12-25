@@ -198,8 +198,13 @@ function getNullText({
 }: StringifyContext) {
   const isNull = (tag: ScalarTag | CollectionTag | undefined, text: string) => {
     if (!tag || tag.collection) return false
-    const value = tag.resolve(text, () => {}, options)
-    return (isScalar(value) ? value.value : value) === null
+    let hasError = false
+    try {
+      const value = tag.resolve(text, () => (hasError = true), options)
+      return !hasError && (isScalar(value) ? value.value : value) === null
+    } catch {
+      return false
+    }
   }
   for (const text of ['null', '~']) {
     const tag = schema.tags.find(t => t.default === true && t.test?.test(text))
