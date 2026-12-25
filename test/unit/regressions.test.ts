@@ -570,6 +570,20 @@ test('a custom tag that replaces a built-in one stringifies the strings that it 
   expect(doc.toString()).toBe('!!binary base64:SGVsbG8=\n');
 });
 
+test('a custom tag with the resolver of a built-in one uses its own stringifier', () => {
+  const { tags } = new YAML.Schema({ schema: 'core' });
+  const { resolve } = tags.find((tag) => tag.tag === 'tag:yaml.org,2002:str') as YAML.ScalarTag;
+  const tag: YAML.ScalarTag = {
+    tag: '!custom',
+    default: true,
+    test: /^yes$/,
+    resolve,
+    stringify: ({ value }) => JSON.stringify(value),
+  };
+  const doc = new YAML.Document(Object.assign(new YAML.Scalar('no'), { tag: '!custom' }), { customTags: [tag] });
+  expect(doc.toString()).toBe('!custom "no"\n');
+});
+
 test('a resolver that replaces the one of a built-in tag may return strings', () => {
   const schema = new YAML.Schema({ schema: 'core' });
   const tag = schema.tags.find((tag) => tag.tag === 'tag:yaml.org,2002:bool') as YAML.ScalarTag;

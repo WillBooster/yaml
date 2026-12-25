@@ -25,16 +25,26 @@ const schemas = new Map<string, Array<CollectionTag | ScalarTag>>([
   ['yaml-1.1', yaml11]
 ])
 
-// Users may replace the resolver of a built-in tag, also in the tag itself
-const builtinResolvers: ReadonlySet<unknown> = new Set(
-  Array.from(schemas.values(), tags => tags.map(tag => tag.resolve)).flat()
+// Users may edit built-in tags, or use a part of one in a tag of their own
+const builtinTags: ReadonlyMap<
+  CollectionTag | ScalarTag,
+  Pick<CollectionTag | ScalarTag, 'resolve' | 'stringify'>
+> = new Map(
+  Array.from(schemas.values())
+    .flat()
+    .map(tag => [tag, { resolve: tag.resolve, stringify: tag.stringify }])
 )
 
 /** @returns `true` if `str` is a value that the built-in `tag` left as it was, since it can't resolve it */
-export const isUnresolvedBy = (tag: CollectionTag | ScalarTag, str: string) =>
-  !!tag.default &&
-  builtinResolvers.has(tag.resolve) &&
-  tag.test?.test(str) === false
+export function isUnresolvedBy(tag: CollectionTag | ScalarTag, str: string) {
+  const builtin = builtinTags.get(tag)
+  return (
+    builtin !== undefined &&
+    builtin.resolve === tag.resolve &&
+    builtin.stringify === tag.stringify &&
+    tag.test?.test(str) === false
+  )
+}
 
 // Users may replace the test of a built-in tag
 const builtinTests = new Set(
