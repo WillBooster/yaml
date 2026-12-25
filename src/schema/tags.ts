@@ -28,11 +28,14 @@ const schemas = new Map<string, Array<CollectionTag | ScalarTag>>([
 // Users may edit built-in tags, or use a part of one in a tag of their own
 const builtinTags: ReadonlyMap<
   CollectionTag | ScalarTag,
-  Pick<CollectionTag | ScalarTag, 'resolve' | 'stringify'>
+  Pick<CollectionTag | ScalarTag, 'resolve' | 'stringify' | 'tag'>
 > = new Map(
   Array.from(schemas.values())
     .flat()
-    .map(tag => [tag, { resolve: tag.resolve, stringify: tag.stringify }])
+    .map(tag => [
+      tag,
+      { resolve: tag.resolve, stringify: tag.stringify, tag: tag.tag }
+    ])
 )
 
 /** @returns `true` if `str` is a value that the built-in `tag` left as it was, since it can't resolve it */
@@ -42,6 +45,7 @@ export function isUnresolvedBy(tag: CollectionTag | ScalarTag, str: string) {
     builtin !== undefined &&
     builtin.resolve === tag.resolve &&
     builtin.stringify === tag.stringify &&
+    builtin.tag === tag.tag &&
     tag.test?.test(str) === false
   )
 }

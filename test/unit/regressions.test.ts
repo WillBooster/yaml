@@ -600,6 +600,38 @@ test.each(['!locked\n# name\n- demo\n', '# name\n!locked\n- demo\n'])(
   }
 );
 
+test('a renamed built-in tag uses its own stringifier', () => {
+  const schema = new YAML.Schema({ schema: 'core' });
+  const tag = schema.tags.find((t) => t.tag === 'tag:yaml.org,2002:bool') as YAML.ScalarTag;
+  tag.tag = '!custom';
+  try {
+    const doc = new YAML.Document(Object.assign(new YAML.Scalar('no'), { tag: '!custom' }), { schema });
+    expect(doc.toString()).toBe('!custom true\n');
+  } finally {
+    tag.tag = 'tag:yaml.org,2002:bool';
+  }
+});
+
+test.each(['-', '- a', 'a:', 'a: 1', 'x', '|\n  x', '[ a ]'])(
+  'the comments before and after the end marker of %j stay in its document',
+  (contents) => {
+    const source = `${contents}\n# first\n# second\n... # end\n---\nx\n`;
+    const docs = YAML.parseAllDocuments(source);
+    expect(docs[0]?.comment).toBe(' first\n second\n end');
+    const output = docs.join('');
+    const newDocs = YAML.parseAllDocuments(output);
+    expect(newDocs.map((doc) => [doc.comment, doc.commentBefore])).toEqual(
+      docs.map((doc) => [doc.comment, doc.commentBefore])
+    );
+    expect(newDocs.join('')).toBe(output);
+  }
+);
+
+test('an empty line between comments before an end marker stays', () => {
+  const source = '- a\n# first\n\n# second\n...\n';
+  expect(YAML.parseDocument(source).toString()).toBe(source);
+});
+
 test('a custom tag with the resolver of a built-in one uses its own stringifier', () => {
   const { tags } = new YAML.Schema({ schema: 'core' });
   const { resolve } = tags.find((tag) => tag.tag === 'tag:yaml.org,2002:str') as YAML.ScalarTag;

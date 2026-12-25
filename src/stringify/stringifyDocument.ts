@@ -79,8 +79,9 @@ export function stringifyDocument(
     if (doc.comment) {
       const cs = commentString(doc.comment)
       if (cs.includes('\n')) {
-        lines.push('...')
+        // After the marker, the lines would belong to the next document
         lines.push(indentComment(cs, ''))
+        lines.push('...')
       } else {
         lines.push(`... ${cs}`)
       }
