@@ -617,6 +617,7 @@ test.each([
   '?\n  - option:\n # setting\n"[ { option: } ]": literal\n',
   '?\n  -\n # note\n: on\n"[  ]": literal\n',
   '? a:\n # note\n? "{ a: }"\n',
+  '? { ?\n  a: b, c: d }\n: v\n"{ a: b, c: d }": literal\n',
   '? ?\n\n    foo\n  : b\n: val\n"{ foo: b }": literal\n',
   '? - x\n  # c\n  -\n: v\n"[\\n  x,\\n  # c\\n\\n]": literal\n',
   '? a:\n  - x\n  # c\n: v\n"{ a: [ x ] }": literal\n',

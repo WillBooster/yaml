@@ -156,7 +156,7 @@ export function resolveProps(
         found = token
         atNewline =
           indicator === 'seq-item-ind' || indicator === 'explicit-key-ind'
-        atExplicitKey = indicator === 'explicit-key-ind' && !inKey
+        atExplicitKey = indicator === 'explicit-key-ind' && !flow && !inKey
         hasSpace = false
         break
       case 'comma':
