@@ -359,6 +359,7 @@ export class Parser {
   /** Call at end of input to push out any remaining constructions */
   *end(): Generator<Token, void> {
     this.popAll()
+    this.moved = undefined
     yield* this.takeTokens()
   }
 
@@ -400,6 +401,7 @@ export class Parser {
       this.isRepeated = false
       this.stepOnce()
     } while (this.isRepeated)
+    this.moved = undefined
   }
 
   private stepOnce(): void {
@@ -461,7 +463,7 @@ export class Parser {
     if (start) top.items.push({ start })
   }
 
-  /** The space and comments that `pop()` last moved to a parent, maybe the first of many */
+  /** The space and comments that `pop()` last moved to a parent, maybe the first of many for this token */
   private moved?: { list: SourceToken[]; length: number; indent: number }
 
   private isMoved(list: SourceToken[]) {
@@ -492,7 +494,6 @@ export class Parser {
       })
     } else if (this.stack.length === 0) {
       this.tokens.push(token)
-      this.moved = undefined
     } else {
       const top = this.peek(1)
       if (token.type === 'block-scalar') {
