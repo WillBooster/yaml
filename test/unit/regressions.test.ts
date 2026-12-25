@@ -802,7 +802,7 @@ test('a document comment stays out of the last key of a value that is not a node
     return doc.toString();
   };
   for (const value of [[map], new Set([['a']]), { b: [map] }]) {
-    expect(write(value)).toMatch(/\n\.{3}\n# first\n# last\n$/);
+    expect(write(value)).toMatch(/\n *:\n\n# first\n# last\n\.{3}\n$/);
   }
   for (const value of [[map, 'c'], { b: map, c: [] }, { b: map, c: undefined, d: 1 }]) {
     expect(write(value)).toMatch(/\n# first\n# last\n\.{3}\n$/);
@@ -1373,6 +1373,34 @@ test.each(['? [k]: a]', '? |', '- ? >-'])('a document comment after the custom t
     const res = YAML.parseDocument(doc.toString({ directives }));
     expect(res.errors).toEqual([]);
     expect(res.comment).toBe(' first\n last');
+  }
+});
+
+test.each(['? - a', '? a: 1', '- ? |+\n    a\n\n', 'k:\n  ? |+\n    a\n\n', '!!set\n? - a', '? - a\n?', '?'])(
+  'the document comment after %j stays in its document of a stream',
+  (source) => {
+    const docs = YAML.parseAllDocuments(`${source}\n...\n---\nnext\n`);
+    assert(Array.isArray(docs) && docs[0]);
+    docs[0].comment = ' one\n two';
+    const res = YAML.parseAllDocuments(docs.map(String).join(''));
+    expect(res.map(({ errors }) => errors)).toEqual([[], []]);
+    expect(res.map((doc) => doc.toJS({ mapAsMap: true }))).toEqual(docs.map((doc) => doc.toJS({ mapAsMap: true })));
+    expect(res.map((doc) => doc.comment ?? doc.commentBefore ?? 'none')).toEqual([' one\n two', 'none']);
+  }
+);
+
+test('the properties of an empty key are not those of its mapping', () => {
+  const options = { mapAsMap: true };
+  expect(YAML.parse('a:\n  !!str : 1\n', options)).toEqual(new Map([['a', new Map([['', 1]])]]));
+  for (const source of [
+    'a: &m\n  &k : 1\nb: *k\n',
+    '? x\n: &m\n  ? &k\n  : 1\n? y\n: *k\n',
+    '? |\n  x\n: &k : 1\n? y\n: *k\n',
+  ]) {
+    const doc = YAML.parseDocument(source);
+    expect(doc.errors).toEqual([]);
+    expect([...(doc.toJS(options) as Map<string, unknown>).values()][1]).toBeNull();
+    expect(YAML.parse(doc.toString(), options)).toEqual(doc.toJS(options));
   }
 });
 

@@ -136,7 +136,7 @@ export function stringifyDocument(
     lines[lines.length - 1] = `--- ${body}`
   } else if (body || lines[lines.length - 1] !== '') lines.push(body)
   const hasMarker = !!doc.directives?.docEnd
-  const footer = hasMarker && comment ? commentString(comment) : ''
+  let footer = hasMarker && comment ? commentString(comment) : ''
   if (hasMarker && !/[\r\n]/.test(footer)) {
     lines.push(footer ? `... ${footer}` : '...')
     return lines.join('\n') + '\n'
@@ -155,6 +155,17 @@ export function stringifyDocument(
     end = 'open'
   if (end !== 'open scalar' && endsWithOpenComment(lines[lines.length - 1]))
     end = 'open'
+  // After the marker, the lines would belong to a document that follows
+  const { closer } = ctx.textEnd ?? {}
+  if (end === 'open' && closer && body.endsWith(closer.pair)) {
+    footer ||= commentString(comment)
+    if (footer.trim() && (directives === false || /[\r\n]/.test(footer))) {
+      lines[lines.length - 1] =
+        lines[lines.length - 1].slice(0, -closer.pair.length) + closer.closed
+      chompKeep = false
+      end = 'closed'
+    }
+  }
   const isOpen = end === 'open' && (hasMarker || directives !== false)
   if (isOpen || end === 'open scalar') {
     const text = footer || commentString(comment)

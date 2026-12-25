@@ -70,8 +70,12 @@ function stringifyBlockCollection(
       () => (chompKeep = true)
     )
     // Without its own `?`, an empty key would add a value to the previous key
-    if (!blockItemPrefix && afterLoneKey && /^:(?:[ \t\n]|$)/.test(str))
-      str = `? \n${indent}${str}`
+    if (!blockItemPrefix && afterLoneKey) {
+      if (/^:(?:[ \t\n]|$)/.test(str)) str = `? \n${indent}${str}`
+      const closer = ctx.textEnd?.closer
+      if (closer?.pair === str && closer.closed[0] === ':')
+        closer.closed = `? \n${indent}${closer.closed}`
+    }
     afterLoneKey = isPair(item) && item.value == null && str[0] === '?'
     if (comment) {
       const lc = lineComment(str, itemIndent, commentString(comment))

@@ -39,6 +39,8 @@ export type StringifyContext = {
     onlyBuiltinWriters: boolean
     root: unknown
     source: string | undefined
+    /** The pair that ends the text, if it has no value, and how to close it */
+    closer?: { pair: string; closed: string }
   }
   indent: string
   indentStep: string
