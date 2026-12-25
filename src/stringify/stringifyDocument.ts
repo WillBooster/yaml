@@ -35,7 +35,9 @@ export function stringifyDocument(
 
   const ctx: StringifyContext = createStringifyContext(doc, options)
   const { commentString } = ctx.options
-  if (doc.comment) ctx.textEnd = { key: undefined }
+  // Formatting may add a comment to the document later
+  const textEnd: StringifyContext['textEnd'] = { key: undefined }
+  ctx.textEnd = textEnd
 
   if (doc.commentBefore) {
     if (lines.length !== 1) lines.unshift('')
@@ -96,7 +98,7 @@ export function stringifyDocument(
   }
   if (!comment) return lines.join('\n') + '\n'
 
-  const end = getTextEnd(doc, body, ctx.textEnd?.key)
+  const end = getTextEnd(doc, body, textEnd.key)
   if (end === 'open') {
     const text = footer || commentString(comment)
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))

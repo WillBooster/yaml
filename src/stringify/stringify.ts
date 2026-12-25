@@ -27,7 +27,7 @@ export type StringifyContext = {
   implicitKey?: boolean
   /**
    * The key without a value indicator that ends the text written so far, with
-   * its `?`, tracked if the document has a comment
+   * its `?`, tracked while writing a document
    */
   textEnd?: { key: string | undefined }
   indent: string

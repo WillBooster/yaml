@@ -862,6 +862,20 @@ test.each(['a: x', '- x', '[ x ]', '? x', '"x"'])(
   }
 );
 
+test.each(['? - a\n', '? |+\n  a\n\n'])(
+  'a comment that a formatter adds to the document stays out of the key %j',
+  (body) => {
+    const doc = YAML.parseDocument(`# heading\n\n${body}...\n`);
+    const text = doc.toString({
+      commentString: (comment) => {
+        if (comment === ' heading') doc.comment = ' first\n last';
+        return comment.replaceAll(/^/gm, '#');
+      },
+    });
+    expect(YAML.parseDocument(text).comment).toBe(' first\n last');
+  }
+);
+
 test('a formatter may remove the comment that it formats', () => {
   const doc = YAML.parseDocument('a: 1\n... # x\n');
   const text = doc.toString({
