@@ -46,7 +46,7 @@ export function stringifyDocument(
   const contentsAt = lines.length
   let chompKeep = false
   let contentComment = null
-  let end: TextEnd = 'closed'
+  let body = ''
   if (doc.contents) {
     if (isNode(doc.contents)) {
       if (doc.contents.commentBefore) {
@@ -57,13 +57,12 @@ export function stringifyDocument(
       ctx.forceBlockIndent = !!doc.comment
       contentComment = doc.contents.comment
     }
-    let body = stringify(
+    body = stringify(
       doc.contents,
       ctx,
       () => (contentComment = null),
       () => (chompKeep = true)
     )
-    if (doc.comment) end = getTextEnd(doc, body, ctx.textEnd?.key)
     if (contentComment) {
       const cs = commentString(contentComment)
       body = body ? body + lineComment(body, '', cs) : indentComment(cs, '')
@@ -87,22 +86,27 @@ export function stringifyDocument(
   } else {
     lines.push(stringify(doc.contents, ctx))
   }
-  if (doc.directives?.docEnd || end === 'open') {
-    const footer = doc.comment ? commentString(doc.comment) : ''
-    if (!/[\r\n]/.test(footer)) {
-      lines.push(footer ? `... ${footer}` : '...')
-    } else if (end === 'open') {
-      lines.push('...', indentComment(footer, ''))
-    } else {
-      // After the marker, the lines would belong to the next document
-      if (end === 'block scalar') lines.push('')
-      pushFooter(lines, footer, chompKeep)
-      lines.push('...')
-    }
+  const hasMarker = !!doc.directives?.docEnd
+  const footer = hasMarker && doc.comment ? commentString(doc.comment) : ''
+  if (hasMarker && !/[\r\n]/.test(footer)) {
+    lines.push(footer ? `... ${footer}` : '...')
+    return lines.join('\n') + '\n'
+  }
+  if (!doc.comment) return lines.join('\n') + '\n'
+
+  const end = getTextEnd(doc, body, ctx.textEnd?.key)
+  if (end === 'open') {
+    const comment = footer || commentString(doc.comment)
+    if (/[\r\n]/.test(comment)) lines.push('...', indentComment(comment, ''))
+    else lines.push(comment ? `... ${comment}` : '...')
+  } else if (hasMarker) {
+    // After the marker, the lines would belong to the next document
+    if (end === 'block scalar') lines.push('')
+    pushFooter(lines, footer, chompKeep)
+    lines.push('...')
   } else {
-    let dc = doc.comment
-    if (dc && chompKeep) dc = dc.replace(/^\n+/, '')
-    if (dc) {
+    const comment = chompKeep ? doc.comment.replace(/^\n+/, '') : doc.comment
+    if (comment) {
       const last = lines[lines.length - 1]
       // The comment of an empty node may end with an empty line
       if (
@@ -111,7 +115,7 @@ export function stringifyDocument(
         (!last.endsWith('\n') || end === 'block scalar')
       )
         lines.push('')
-      pushFooter(lines, commentString(dc), chompKeep)
+      pushFooter(lines, commentString(comment), chompKeep)
     }
   }
   return lines.join('\n') + '\n'
@@ -123,7 +127,11 @@ function getTextEnd(
   lastKey: string | undefined
 ): TextEnd {
   if (lastKey === undefined) {
-    const mayBeEmpty = doc.directives?.docEnd && isScalar(doc.contents)
+    // Only properties, comments, and white space may precede the contents
+    const mayBeEmpty =
+      doc.directives?.docEnd &&
+      isScalar(doc.contents) &&
+      /^(?:[ \t\r\n#&!]|$)/.test(body)
     return mayBeEmpty && !parseContents(body) ? 'open' : 'closed'
   }
   // Custom tags may write any YAML
