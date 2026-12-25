@@ -1266,6 +1266,24 @@ test.each(['- |+\n  x # y\n\n\n', 'a: |+\n  x # y\n\n\n', '- - >+\n    x # y\n\n
   }
 );
 
+const indentInnerComment = (comment: string): string => (comment === ' inner' ? '    # inner' : `#${comment}`);
+
+test.each(['a:\n  b: |+\n    x\n\n', 'a:\n  - |+\n    x\n\n', 'a:\n  - - >+\n      x\n'])(
+  'a document comment does not change %j if a formatter writes a comment into its scalar',
+  (source) => {
+    for (const end of ['', '...\n']) {
+      const doc = YAML.parseDocument(source + end);
+      const node = doc.get('a') as YAML.YAMLMap | YAML.YAMLSeq;
+      node.commentBefore = ' before';
+      node.comment = ' inner';
+      const value: unknown = YAML.parse(doc.toString({ commentString: indentInnerComment }));
+      expect(JSON.stringify(value)).toContain('# inner');
+      doc.comment = ' last';
+      expect(YAML.parse(doc.toString({ commentString: indentInnerComment }))).toEqual(value);
+    }
+  }
+);
+
 test('a document comment stays out of an unindented root scalar without directives', () => {
   const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|-\na' }];
   const doc = YAML.parseDocument('!a x\n', { customTags });
