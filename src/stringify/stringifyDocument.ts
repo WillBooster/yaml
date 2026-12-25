@@ -31,10 +31,17 @@ import {
  * - `kept scalar`: as in `closed`, but an empty line before it as a part of the
  *   last value
  * - `block scalar`: as in `open` without an empty line before it
+ * - `empty scalar`: as in `open` without two empty lines before it
  * - `empty`: the text has no node
  */
 type TextEnd =
-  'closed' | 'open' | 'open scalar' | 'kept scalar' | 'block scalar' | 'empty'
+  | 'closed'
+  | 'open'
+  | 'open scalar'
+  | 'kept scalar'
+  | 'block scalar'
+  | 'empty scalar'
+  | 'empty'
 
 // Here, `\s` and `.` would differ from the white space and line breaks of YAML
 
@@ -178,6 +185,7 @@ export function stringifyDocument(
         (!last.endsWith('\n') || end === 'block scalar')
       )
         lines.push('')
+      if (end === 'empty scalar') lines.push('')
       pushFooter(lines, footer || commentString(source), chompKeep)
     }
     // After the marker, the lines would belong to the next document
@@ -194,7 +202,11 @@ function getTextEnd(token: Token | undefined, isRoot: boolean): TextEnd {
       if (sep?.some(({ type }) => type === 'map-value-ind'))
         return value ? getTextEnd(value, false) : 'closed'
       if (key?.type === 'block-scalar')
-        return getBlockScalarHeader(key).includes('+') ? 'open' : 'block scalar'
+        return getBlockScalarHeader(key).includes('+')
+          ? 'open'
+          : /[^ \r\n]/.test(key.source)
+            ? 'block scalar'
+            : 'empty scalar'
       return !key || key.type === 'block-map' || key.type === 'block-seq'
         ? 'open'
         : 'closed'

@@ -1358,18 +1358,22 @@ test.each(['? - a\n', 'x:\n  ? - a\n', '- |+\n  a\n\n', 'a:\n'])(
   }
 );
 
-test('a document comment after custom text that ends with a bracket of a plain scalar', () => {
+test.each(['? [k]: a]', '? |', '- ? >-'])('a document comment after the custom text %j', (text) => {
   class CustomMap extends YAML.YAMLMap {
     override toString(): string {
-      return '? [k]: a]';
+      return text;
     }
   }
-  const doc = new YAML.Document();
-  doc.contents = new CustomMap(doc.schema);
-  doc.comment = ' footer';
-  const res = YAML.parseDocument(doc.toString());
-  expect(res.errors).toEqual([]);
-  expect(res.comment).toBe(' footer');
+  for (const directives of [undefined, false] as const) {
+    // Only an end marker can keep the comment out of the inner mapping
+    if (directives === false && text.startsWith('? [')) continue;
+    const doc = new YAML.Document();
+    doc.contents = new CustomMap(doc.schema);
+    doc.comment = ' first\n last';
+    const res = YAML.parseDocument(doc.toString({ directives }));
+    expect(res.errors).toEqual([]);
+    expect(res.comment).toBe(' first\n last');
+  }
 });
 
 test.each(['k', ':k', '-k', '?k', '- k', ': k', '"k', 'a,"'])(
