@@ -218,17 +218,25 @@ export class Lexer {
       source = this.restOfLine.join('')
       this.restOfLine = null
     }
+    this.atEnd = !incomplete
+    // A CR is a line break also without an LF. Its replacement keeps offsets.
+    // Before the end, the last CR is left as it is, as an LF may follow it.
+    if (
+      this.buffer.endsWith('\r') &&
+      (source ? source[0] !== '\n' : this.atEnd)
+    ) {
+      this.buffer = this.buffer.slice(0, -1) + '\n'
+      this.lineEndPos = null
+    }
+    if (source.includes('\r'))
+      source = source.replace(
+        this.atEnd ? /\r(?!\n)/g : /\r(?=[^\n])/g,
+        '\n'
+      )
     if (source) {
       this.buffer = this.buffer ? this.buffer + source : source
       this.lineEndPos = null
     }
-    this.atEnd = !incomplete
-    // A CR is a line break also without an LF. Its replacement keeps offsets.
-    if (this.buffer.includes('\r'))
-      this.buffer = this.buffer.replace(
-        this.atEnd ? /\r(?!\n)/g : /\r(?=[^\n])/g,
-        '\n'
-      )
     this.chunkEnd = 0
     let next: State | null = this.next ?? 'stream'
     // A block scalar may be empty, but its token is still required
