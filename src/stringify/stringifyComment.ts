@@ -31,6 +31,6 @@ export function indentComment(comment: string, indent: string) {
 export const lineComment = (str: string, indent: string, comment: string) =>
   str.endsWith('\n')
     ? indentComment(comment, indent)
-    : comment.includes('\n')
-      ? '\n' + indentComment(comment, indent)
-      : (str.endsWith(' ') ? '' : ' ') + comment
+    : isSingleLine(comment)
+      ? (str.endsWith(' ') ? '' : ' ') + comment
+      : '\n' + indentComment(comment, indent)

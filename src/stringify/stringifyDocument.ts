@@ -45,8 +45,10 @@ export function stringifyDocument(
   options: ToStringOptions
 ) {
   const lines: string[] = []
-  let hasDirectives = options.directives === true
-  if (options.directives !== false && doc.directives) {
+  const ctx: StringifyContext = createStringifyContext(doc, options)
+  const { directives } = ctx.options
+  let hasDirectives = directives === true
+  if (directives !== false && doc.directives) {
     const dir = doc.directives.toString(doc)
     if (dir) {
       lines.push(dir)
@@ -55,7 +57,6 @@ export function stringifyDocument(
   }
   if (hasDirectives) lines.push('---')
 
-  const ctx: StringifyContext = createStringifyContext(doc, options)
   const { commentString } = ctx.options
   // Custom code may change the document while it is written
   const { comment } = doc
@@ -137,7 +138,7 @@ export function stringifyDocument(
     end = 'open'
   if (end !== 'open scalar' && endsWithOpenComment(lines[lines.length - 1]))
     end = 'open'
-  const isOpen = end === 'open' && (hasMarker || options.directives !== false)
+  const isOpen = end === 'open' && (hasMarker || directives !== false)
   if (isOpen || end === 'open scalar') {
     const text = footer || commentString(comment)
     if (/[\r\n]/.test(text)) lines.push('...', indentComment(text, ''))
@@ -232,7 +233,9 @@ function endsInKeptScalar(text: string): boolean {
 /** Whether a comment after the comment that ends `text` belongs to a node. */
 function endsWithOpenComment(text: string): boolean {
   const trimmed = text.trimEnd()
-  const lastLine = trimmed.slice(trimmed.lastIndexOf('\n') + 1)
+  const lastLine = trimmed.slice(
+    Math.max(trimmed.lastIndexOf('\n'), trimmed.lastIndexOf('\r')) + 1
+  )
   if (!/^[ \t]*#/.test(lastLine)) return false
   const doc = parseDocument(getLastNode(text) + '\n\n#')
   return (

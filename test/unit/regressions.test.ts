@@ -1284,6 +1284,37 @@ test.each(['a:\n  b: |+\n    x\n\n', 'a:\n  - |+\n    x\n\n', 'a:\n  - - >+\n   
   }
 );
 
+test.each(['\n', '\r', '\r\n'])(
+  'comments of an item with the line break %j stay apart from a document comment',
+  (eol) => {
+    for (const source of ['a:\n  - b\n...\n', 'a:\n  - b\n', 'k:\n  a:\n    - b\n...\n']) {
+      const doc = YAML.parseDocument(source);
+      const path = source.startsWith('k') ? ['k', 'a', 0] : ['a', 0];
+      (doc.getIn(path, true) as YAML.Scalar).comment = ' item';
+      doc.comment = ' first\n last';
+      const written = YAML.parseDocument(
+        doc.toString({
+          commentString: (comment) => (comment === ' item' ? `# c${eol}  # d` : comment.replaceAll(/^/gm, '#')),
+        })
+      );
+      expect(written.errors).toEqual([]);
+      expect(written.toJS()).toEqual(doc.toJS());
+      expect(written.comment).toBe(' first\n last');
+    }
+  }
+);
+
+test('the default for directives of a document applies to its markers', () => {
+  const options = { toStringDefaults: { directives: false }, logLevel: 'silent' } as const;
+  for (const source of ['? - a\n', 'k:\n  ? - a\n', '---\na: 1\n']) {
+    const doc = YAML.parseDocument(source, options);
+    doc.comment = ' first\n last';
+    expect(doc.toString()).toBe(doc.toString({ directives: false }));
+    expect(doc.toString()).not.toMatch(/^(?:---|\.\.\.)/m);
+    expect(doc.toString({ directives: true })).toMatch(/^---\n/);
+  }
+});
+
 test('a document comment stays out of an unindented root scalar without directives', () => {
   const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|-\na' }];
   const doc = YAML.parseDocument('!a x\n', { customTags });
