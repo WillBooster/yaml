@@ -631,8 +631,14 @@ test.each(['|+\n  x\n\n...\n', 'a: |+\n  x\n\n...\n', '- |+\n  x\n\n...\n'])(
   'a comment that starts with an empty line does not change the block scalar in %j',
   (source) => {
     const doc = YAML.parseDocument(source);
-    doc.comment = '\n first\n second';
-    expect(YAML.parse(doc.toString())).toEqual(doc.toJS());
+    for (const comment of ['\n', '\n\n', '\n first\n second']) {
+      doc.comment = comment;
+      expect(YAML.parse(doc.toString())).toEqual(doc.toJS());
+    }
+    for (const start of ['\n', '\r\n', ' \n', '  \r\n\t\n']) {
+      const text = doc.toString({ commentString: (comment) => start + comment.replaceAll(/^/gm, '#') });
+      expect(YAML.parse(text)).toEqual(doc.toJS());
+    }
   }
 );
 
@@ -647,6 +653,17 @@ test.each(['? a:\n', 'x:\n  ? - a\n', '- ? a: 1\n', '?\n', '? &a\n', '? |+\n  t\
       expect(newDoc.comment).toBe(doc.comment);
       expect(newDoc.toString()).toBe(doc.toString());
     }
+  }
+);
+
+test.each(['? a:\n', '? -\n', 'x:\n  ? - a\n', '- ? a: 1\n'])(
+  'a comment that a formatter expands stays out of the last key of %j',
+  (source) => {
+    const doc = YAML.parseDocument(`${source}... # first\n`, { logLevel: 'silent' });
+    const text = doc.toString({ commentString: (comment) => `#${comment}\n# extra` });
+    const newDoc = YAML.parseDocument(text, { logLevel: 'silent' });
+    expect(newDoc.toJS()).toEqual(doc.toJS());
+    expect(newDoc.comment).toBe(' first\n extra');
   }
 );
 

@@ -34,6 +34,11 @@ export function stringifyDocument(
     lines.unshift(indentComment(cs, ''))
   }
 
+  const docEndComment =
+    doc.directives?.docEnd && doc.comment ? commentString(doc.comment) : ''
+  const isCommentOnMarker =
+    !!doc.directives?.docEnd && !/[\r\n]/.test(docEndComment)
+
   const contentsAt = lines.length
   let chompKeep = false
   let contentComment = null
@@ -45,10 +50,7 @@ export function stringifyDocument(
       }
       // top-level block scalars need to be indented if followed by a comment
       ctx.forceBlockIndent = !!doc.comment
-      if (
-        doc.comment &&
-        (!doc.directives?.docEnd || doc.comment.includes('\n'))
-      )
+      if (doc.comment && !isCommentOnMarker)
         ctx.pairBeforeComment = findLastPair(doc.contents)
       contentComment = doc.contents.comment
     }
@@ -82,18 +84,12 @@ export function stringifyDocument(
     lines.push(stringify(doc.contents, ctx))
   }
   if (doc.directives?.docEnd) {
-    if (doc.comment) {
-      let cs = commentString(doc.comment)
-      if (cs.includes('\n')) {
-        // A block scalar would keep the empty lines as a part of its value
-        if (chompKeep) cs = cs.replace(/^\n+/, '')
-        // After the marker, the lines would belong to the next document
-        lines.push(indentComment(cs, ''))
-        lines.push('...')
-      } else {
-        lines.push(`... ${cs}`)
-      }
+    if (isCommentOnMarker) {
+      lines.push(docEndComment ? `... ${docEndComment}` : '...')
     } else {
+      // After the marker, the lines would belong to the next document
+      const footer = getFooter(docEndComment, chompKeep)
+      if (footer || !chompKeep) lines.push(footer)
       lines.push('...')
     }
   } else {
@@ -104,10 +100,19 @@ export function stringifyDocument(
       // The comment of an empty node may end with an empty line
       if ((!chompKeep || contentComment) && last && !last.endsWith('\n'))
         lines.push('')
-      lines.push(indentComment(commentString(dc), ''))
+      const footer = getFooter(commentString(dc), chompKeep)
+      if (footer || !chompKeep) lines.push(footer)
     }
   }
   return lines.join('\n') + '\n'
+}
+
+/** A block scalar that keeps its line breaks would also keep the empty lines at the start of the comment */
+function getFooter(comment: string, chompKeep: boolean) {
+  return indentComment(
+    chompKeep ? comment.replace(/^(?:[ \t]*(?:\r\n?|\n))+/, '') : comment,
+    ''
+  )
 }
 
 function findLastPair(node: unknown): Pair | undefined {
