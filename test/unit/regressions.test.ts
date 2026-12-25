@@ -1064,13 +1064,18 @@ test.each(['str', 'bool'])('a custom !!%s tag writes the collection that it crea
 test.each(['?', '? &key'])(
   'a document comment needs no marker after a flow collection that ends with a custom %j',
   (text) => {
-    const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => text }];
-    for (const [start, end] of ['[]', '{}'] as const) {
-      const doc = YAML.parseDocument(`${start} !a x ${end}`, { customTags });
-      const item = (doc.contents as unknown as YAML.YAMLSeq).items[0];
-      (YAML.isPair(item) ? (item.key as YAML.Scalar) : (item as YAML.Scalar)).tag = '!a';
+    class Token {}
+    const customTags: YAML.ScalarTag[] = [
+      { tag: '!a', default: true, identify: (value) => value instanceof Token, resolve: String, stringify: () => text },
+    ];
+    for (const value of [[new Token()], { a: [new Token()] }]) {
+      const doc = new YAML.Document(value, { customTags });
       doc.comment = ' first\n last';
-      expect(doc.toString({ directives: false })).toMatch(/[\]}]\n\n# first\n# last\n$/);
+      const output = doc.toString({ collectionStyle: 'flow', directives: false });
+      expect(output).toMatch(/ \?.* [\]}]\n\n# first\n# last\n$/);
+      const newDoc = YAML.parseDocument(output);
+      expect(newDoc.errors).toEqual([]);
+      expect(newDoc.comment).toBe(doc.comment);
     }
   }
 );
