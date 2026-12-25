@@ -362,6 +362,7 @@ export class Parser {
 
   /** Call at end of input to push out any remaining constructions */
   *end(): Generator<Token, void> {
+    this.type = 'doc-end'
     this.popAll()
     this.moved = undefined
     yield* this.takeTokens()
@@ -371,7 +372,7 @@ export class Parser {
     while (this.stack.length > 0) {
       const top = this.peek(1)
       if (top.type === 'block-map' || top.type === 'block-seq')
-        this.splitLastItem(top, 0, true)
+        this.splitLastItem(top, 0)
       this.pop()
     }
   }
@@ -448,11 +449,7 @@ export class Parser {
   }
 
   /** Separate what follows an empty last item from it */
-  private splitLastItem(
-    top: BlockMap | BlockSequence,
-    indent: number,
-    onlyComment = false
-  ) {
+  private splitLastItem(top: BlockMap | BlockSequence, indent: number) {
     const it = top.items[top.items.length - 1]
     if (it.value) return
     const isSeqItem =
@@ -461,17 +458,28 @@ export class Parser {
       includesToken(it.start, 'seq-item-ind')
     const list = isSeqItem ? it.start : it.sep
     if (!list || this.isInExplicitKey()) return
-    // At the end of a document, comments with the indent of its contents or
-    // more are never moved out of these
-    const root = this.stack[1] as BlockMap | BlockSequence
-    const maxIndent =
-      root.indent > 0 && (onlyComment || this.type === 'doc-start')
-        ? Math.min(top.indent, root.indent - 1)
-        : top.indent
-    let start = splitAtComment(list, maxIndent)
-    if (!start && (!onlyComment || list.some(isRootComment)))
+    const rootIndent = this.getIndentOfEndingDocument()
+    let start = splitAtComment(
+      list,
+      rootIndent > 0 ? Math.min(top.indent, rootIndent - 1) : top.indent
+    )
+    if (!start && (this.type !== 'doc-end' || list.some(isRootComment)))
       start = splitAtEmptyLine(list, indent)
     if (start) top.items.push({ start })
+  }
+
+  /**
+   * At the end of a document, comments with the indent of its contents or more
+   * are never moved out of these, as they would move again when parsed again.
+   *
+   * @returns 0 if the document does not end, or if its contents have no indent
+   */
+  private getIndentOfEndingDocument() {
+    if (this.type !== 'doc-start' && this.type !== 'doc-end') return 0
+    const root = this.stack[1]
+    return root?.type === 'block-map' || root?.type === 'block-seq'
+      ? root.indent
+      : 0
   }
 
   /** The position in `stack` of the outermost block map that may have an unfinished explicit key */
@@ -580,7 +588,9 @@ export class Parser {
         const last = token.items[token.items.length - 1]
         // A sequence may have the same indent as the map that it is a value of
         const maxIndent =
-          top.type === 'block-map' && top.indent === token.indent
+          top.type === 'block-map' &&
+          top.indent === token.indent &&
+          this.getIndentOfEndingDocument() !== top.indent
             ? token.indent
             : token.indent - 1
         if (

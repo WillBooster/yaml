@@ -40,7 +40,13 @@ describe('strings keep their value when written', () => {
     const value = [['a b', { 'c d': '  "' }]];
     for (const lineWidth of [3, 4, 5, 6])
       expect(
-        YAML.parse(YAML.stringify(value, { defaultStringType: 'QUOTE_DOUBLE', lineWidth, minContentWidth: 2 }))
+        YAML.parse(
+          YAML.stringify(value, {
+            defaultStringType: 'QUOTE_DOUBLE',
+            lineWidth,
+            minContentWidth: 2,
+          })
+        )
       ).toEqual(value);
   });
 
@@ -220,7 +226,10 @@ describe('YAML 1.1', () => {
   });
 
   test('a key added to an ordered map comes last, also with sortMapEntries', () => {
-    const document = YAML.parseDocument('!!omap\n- z: 1\n- b: 2\n', { sortMapEntries: true, version: '1.1' });
+    const document = YAML.parseDocument('!!omap\n- z: 1\n- b: 2\n', {
+      sortMapEntries: true,
+      version: '1.1',
+    });
     document.set('a', 3);
     expect(document.toString()).toBe('!!omap\n- z: 1\n- b: 2\n- a: 3\n');
   });
@@ -318,13 +327,17 @@ describe('malformed input is reported', () => {
   test.each(['1.1', '1.2', 'next'] as const)(
     'a %%TAG handle once in each of several documents with YAML %s',
     (version) => {
-      const documents = YAML.parseAllDocuments('%TAG !! !a\n--- a\n...\n%TAG !! !b\n--- b\n', { version });
+      const documents = YAML.parseAllDocuments('%TAG !! !a\n--- a\n...\n%TAG !! !b\n--- b\n', {
+        version,
+      });
       expect(documents.flatMap((document) => document.errors)).toEqual([]);
     }
   );
 
   test('a %YAML directive once in each of several documents', () => {
-    const documents = YAML.parseAllDocuments('%YAML 1.3\n--- a\n...\n%YAML 1.2\n--- b\n', { version: 'next' });
+    const documents = YAML.parseAllDocuments('%YAML 1.3\n--- a\n...\n%YAML 1.2\n--- b\n', {
+      version: 'next',
+    });
     expect(documents.flatMap((document) => document.errors)).toEqual([]);
   });
 
@@ -580,7 +593,9 @@ test('a custom tag with the resolver of a built-in one uses its own stringifier'
     resolve,
     stringify: ({ value }) => JSON.stringify(value),
   };
-  const doc = new YAML.Document(Object.assign(new YAML.Scalar('no'), { tag: '!custom' }), { customTags: [tag] });
+  const doc = new YAML.Document(Object.assign(new YAML.Scalar('no'), { tag: '!custom' }), {
+    customTags: [tag],
+  });
   expect(doc.toString()).toBe('!custom "no"\n');
 });
 
@@ -606,6 +621,17 @@ test.each([
 ])('a comment in a collection key distinguishes it from a string key in %j', (source) => {
   expect(Object.keys(YAML.parse(source, { logLevel: 'silent' }) as object)).toHaveLength(2);
 });
+
+const rewrite = (source: string): string => YAML.parseAllDocuments(source).join('');
+
+test.each(['', '...\n', '---\nd\n'])(
+  'a comment after a sequence stays in it at the end of an indented map before %j',
+  (end) => {
+    const output = rewrite(`  k:\n  - 1\n  # c\n${end}`);
+    expect(output).toBe(`k:\n  - 1\n  # c\n${end}`);
+    expect(rewrite(output)).toBe(output);
+  }
+);
 
 test('the name of a collection key has the comments and line breaks between its items', () => {
   const value = YAML.parse('? a:\n  # c\n  b: 1\n: x\n', { logLevel: 'silent' }) as object;
