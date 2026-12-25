@@ -369,7 +369,6 @@ export class Parser {
         this.splitLastItem(top, 0, true)
       this.pop()
     }
-    this.moved = undefined
   }
 
   private takeTokens() {
@@ -478,6 +477,7 @@ export class Parser {
       })
     } else if (this.stack.length === 0) {
       this.tokens.push(token)
+      this.moved = undefined
     } else {
       const top = this.peek(1)
       if (token.type === 'block-scalar') {
