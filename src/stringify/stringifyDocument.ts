@@ -118,7 +118,8 @@ export function stringifyDocument(
     if (source) {
       let last = lines[lines.length - 1]
       // Custom code doesn't tell whether it has written a block scalar
-      const isCustom = !!endSource && last.endsWith(endSource.trimStart())
+      const customText = endSource?.trimStart()
+      const isCustom = !!customText && last.endsWith(customText)
       if (!chompKeep && !isCustom) last = trimEndOfComment(last)
       lines[lines.length - 1] = last
       // The comment of an empty node may end with an empty line

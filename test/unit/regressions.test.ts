@@ -1179,11 +1179,23 @@ test.each(['a: |+\n  x\n  # y\n\n\n', '|+\n  x # y\n\n\n', '- |+ # c\n  # y\n\n\
   }
 );
 
+test.each(['', ' ', '\t'])(
+  'empty lines after the comment of an item that a tag writes as %j settle at once',
+  (text) => {
+    const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => text }];
+    const doc = YAML.parseDocument('- !a # inline\n\n\n... # first\n# last\n', { customTags });
+    const newDoc = YAML.parseDocument(doc.toString(), { customTags });
+    expect(newDoc.comment).toBe(doc.comment);
+    expect(newDoc.toString()).toBe(doc.toString());
+  }
+);
+
 test('a document comment does not shorten a block scalar that a tag writes', () => {
   const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => '|+\n  x # y\n\n\n' }];
-  for (const source of ['!a x\n', 'a: !a x\n', '!a x\n...\n', 'a: !a x\n...\n', '? !a x\n: !a x\n']) {
+  for (const source of ['!a x\n', 'a: !a x\n', '!a x\n...\n', 'a: !a x\n...\n', '? !a |\n  x\n: !a x\n']) {
     const doc = YAML.parseDocument(source, { customTags });
     const read = (): YAML.Document => YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
+    expect(read().errors).toEqual([]);
     const value: unknown = read().toJS();
     expect(JSON.stringify(value)).toContain(String.raw`x # y\n\n\n`);
     doc.comment = ' first\n last';
