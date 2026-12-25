@@ -1456,6 +1456,26 @@ test('a document comment adds no pair to the text of a custom pair', () => {
   expect(res.comment).toBe(doc.comment);
 });
 
+test.each(['!t\n# x\n- a\n', '# x\n!t\n- a\n', 'k: !t\n  # x\n  - a\n'])(
+  'the comment and empty line that a custom tag sets are kept in %j',
+  (source) => {
+    const tag = {
+      tag: '!t',
+      collection: 'seq',
+      resolve(node: YAML.YAMLMap | YAML.YAMLSeq) {
+        node.commentBefore = ' custom';
+        node.spaceBefore = true;
+        return node;
+      },
+    } as const;
+    const { contents } = YAML.parseDocument(source, { customTags: [tag] });
+    const node = YAML.isMap(contents) ? contents.get('k', true) : contents;
+    assert(YAML.isNode(node));
+    expect(node.commentBefore).toMatch(/(?:^|\n) custom$/);
+    expect(node.spaceBefore).toBe(true);
+  }
+);
+
 test('the properties of an empty key are not those of its mapping', () => {
   const options = { mapAsMap: true };
   expect(YAML.parse('a:\n  !!str : 1\n', options)).toEqual(new Map([['a', new Map([['', 1]])]]));

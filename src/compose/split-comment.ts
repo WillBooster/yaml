@@ -34,3 +34,8 @@ export function splitEmptyNodeComment(
   node.commentBefore = before.comment
   node.comment = after.comment || undefined
 }
+
+export function prependComment(node: ParsedNode, comment: string) {
+  const cb = node.commentBefore
+  node.commentBefore = cb ? `${comment}\n${cb}` : comment
+}

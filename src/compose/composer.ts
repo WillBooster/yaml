@@ -9,8 +9,9 @@ import type {
   SchemaOptions
 } from '../options.ts'
 import type { Token } from '../parse/cst.ts'
-import { composeDoc, getFirstLineNode, prependComment } from './compose-doc.ts'
+import { composeDoc, getFirstLineNode } from './compose-doc.ts'
 import { resolveEnd } from './resolve-end.ts'
+import { prependComment } from './split-comment.ts'
 
 type ErrorSource =
   number | [number, number] | Range | { offset: number; source?: string }

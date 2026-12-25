@@ -18,7 +18,7 @@ import {
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveEnd } from './resolve-end.ts'
 import { resolveProps } from './resolve-props.ts'
-import { resolveSplitComments } from './split-comment.ts'
+import { prependComment, resolveSplitComments } from './split-comment.ts'
 
 export function composeDoc<
   Contents extends ParsedNode = ParsedNode,
@@ -65,7 +65,7 @@ export function composeDoc<
     ? composeNode(ctx, value, props, onError)
     : composeEmptyNode(ctx, props.end, start, null, props, onError)
   if (props.comment && (props.anchor || props.tag))
-    splitComment(contents, start)
+    splitComment(contents, start, props)
   // @ts-expect-error If Contents is set, let's trust the user
   doc.contents = contents
 
@@ -82,7 +82,11 @@ export function composeDoc<
  * Move the comment lines between the tag or anchor of a block collection and
  * its first item to the latter, so that they stay between them.
  */
-function splitComment(contents: ParsedNode, start: SourceToken[]) {
+function splitComment(
+  contents: ParsedNode,
+  start: SourceToken[],
+  props: { comment: string; spaceBefore: boolean }
+) {
   const first = getFirstLineNode(contents)
   if (first === contents) return
   let split = -1
@@ -94,8 +98,11 @@ function splitComment(contents: ParsedNode, start: SourceToken[]) {
   if (split === -1) return
   const [before, after] = resolveSplitComments(start, split)
   if (!after.comment) return
-  contents.commentBefore = before.comment || undefined
-  contents.spaceBefore = before.spaceBefore || undefined
+  // What follows is from a custom tag
+  const rest = contents.commentBefore?.substring(props.comment.length + 1)
+  contents.commentBefore = rest || undefined
+  if (before.comment) prependComment(contents, before.comment)
+  if (props.spaceBefore && !before.spaceBefore) contents.spaceBefore = undefined
   prependComment(first, after.comment)
   if (after.spaceBefore) first.spaceBefore = true
 }
@@ -107,9 +114,4 @@ export function getFirstLineNode(node: ParsedNode): ParsedNode {
   const first = isPair(it) ? it.key : it
   // Custom tags may add other values, or freeze the nodes
   return isNode(first) && Object.isExtensible(first) ? first : node
-}
-
-export function prependComment(node: ParsedNode, comment: string) {
-  const cb = node.commentBefore
-  node.commentBefore = cb ? `${comment}\n${cb}` : comment
 }
