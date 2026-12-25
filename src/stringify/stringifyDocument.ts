@@ -4,6 +4,7 @@ import type { Node } from '../nodes/Node.ts'
 import type { ToStringOptions } from '../options.ts'
 import type { CollectionTag, ScalarTag } from '../schema/types.ts'
 import type { BlockScalar, Token } from '../parse/cst.ts'
+import { Lexer } from '../parse/lexer.ts'
 import { Parser } from '../parse/parser.ts'
 import {
   createStringifyContext,
@@ -124,7 +125,7 @@ export function stringifyDocument(
     let last = lines[lines.length - 1]
     // Custom code may not tell that its text ends with such a scalar
     if (end === 'kept scalar' && endSource)
-      chompKeep ||= last.endsWith(endSource.trimStart())
+      chompKeep ||= endsWithScalar(last, endSource)
     const source = chompKeep ? comment.replace(/^\n+/, '') : comment
     if (source) {
       if (!chompKeep) last = trimEndOfComment(last)
@@ -179,6 +180,16 @@ function getTextEnd(token: Token | undefined, isRoot: boolean): TextEnd {
 function getBlockScalarHeader({ props }: BlockScalar): string {
   const header = props.find(prop => prop.type === 'block-scalar-header')
   return header && 'source' in header ? header.source : ''
+}
+
+/** The comment of a node is a part of its scalar if custom code ignores it. */
+function endsWithScalar(text: string, scalar: string): boolean {
+  const source = scalar.trimStart()
+  const comment = text.slice(text.lastIndexOf(source) + source.length)
+  if (!comment) return true
+  let last = ''
+  for (const lexeme of new Lexer().lex(scalar + comment)) last = lexeme
+  return last.length > comment.length && last.endsWith(comment)
 }
 
 function parseContents(source: string): Token | undefined {

@@ -1181,19 +1181,23 @@ test.each(['a: |+\n  x\n  # y\n\n\n', '|+\n  x # y\n\n\n', '- |+ # c\n  # y\n\n\
 
 test.each([
   [/^(?:~|null)?$/, '[ null ]\n'],
-  [/^(?:~)?$/, '[ ~ ]\n'],
+  [/^~?$/, '[ ~ ]\n'],
   [/^$/, '[ !!null ]\n'],
-])('an empty item of a flow sequence reads back as null if %s matches null', (nullTest, expected) => {
-  const customTags = (tags: YAML.Tags): YAML.Tags =>
-    tags.map((tag) =>
-      typeof tag === 'object' && tag.tag === 'tag:yaml.org,2002:null'
-        ? { ...(tag as YAML.ScalarTag), test: nullTest }
-        : tag
-    );
-  const doc = YAML.parseDocument('-\n', { customTags });
-  const text = doc.toString({ collectionStyle: 'flow', nullStr: '' });
-  expect(text).toBe(expected);
-  expect(YAML.parse(text, { customTags })).toEqual(doc.toJS());
+])('an empty item of a flow sequence reads back as null if only %s is null', (nullText, expected) => {
+  const { tags } = new YAML.Schema({ schema: 'core' });
+  const nullTag = tags.find((tag) => tag.tag === 'tag:yaml.org,2002:null') as YAML.ScalarTag;
+  const resolve: YAML.ScalarTag['resolve'] = (value, onError, options) =>
+    nullText.test(value) ? nullTag.resolve(value, onError, options) : value;
+  for (const tag of [
+    { ...nullTag, test: nullText },
+    { ...nullTag, resolve },
+  ]) {
+    const customTags = (): YAML.Tags => tags.map((other) => (other === nullTag ? tag : other));
+    const doc = YAML.parseDocument('-\n', { customTags });
+    const text = doc.toString({ collectionStyle: 'flow', nullStr: '' });
+    expect(text).toBe(expected);
+    expect(YAML.parse(text, { customTags })).toEqual(doc.toJS());
+  }
 });
 
 test.each(['', ' ', '\t'])(
@@ -1230,7 +1234,15 @@ test.each(['|+\n  x # y\n\n\n', '|+\n  x', '|+\n  x\n', '>+\n  x\n\n', '|\n  x',
   'a document comment does not change a block scalar that a tag writes as %j',
   (text) => {
     const customTags: YAML.ScalarTag[] = [{ tag: '!a', resolve: String, stringify: () => text }];
-    for (const source of ['!a x\n', 'a: !a x\n', '- !a x\n', '? !a |\n  x\n: !a x\n']) {
+    for (const source of [
+      '!a x\n',
+      'a: !a x\n',
+      '- !a x\n',
+      '? !a |\n  x\n: !a x\n',
+      '!a x # z\n',
+      'a: !a x # z\n',
+      '- !a x # z\n',
+    ]) {
       for (const end of ['', '...\n']) {
         const doc = YAML.parseDocument(source + end, { customTags });
         const read = (): YAML.Document => YAML.parseDocument(doc.toString(), { logLevel: 'silent' });
