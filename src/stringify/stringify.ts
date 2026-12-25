@@ -234,6 +234,8 @@ export function stringify(
   ) {
     ctx.textEnd.isRoot = isRoot
     ctx.textEnd.source = ctx.indent + str
+    // Custom code may have changed the text of the pair
+    ctx.textEnd.closer = undefined
   }
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['

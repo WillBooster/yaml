@@ -1424,6 +1424,21 @@ test('a document comment adds no pair to custom text that ends like an earlier p
   }
 });
 
+test('a document comment adds no pair to custom text after built-in text', () => {
+  class CustomMap extends YAML.YAMLMap {
+    override toString(...args: Parameters<YAML.YAMLMap['toString']>): string {
+      return `${super.toString(...args)}\nb:\n  ? - a`;
+    }
+  }
+  const doc = new YAML.Document();
+  const map = new CustomMap(doc.schema);
+  map.items = [doc.createPair(['a'], undefined)];
+  doc.contents = map;
+  const value: unknown = YAML.parse(doc.toString(), { mapAsMap: true });
+  doc.comment = ' first\n last';
+  expect(YAML.parse(doc.toString(), { mapAsMap: true })).toEqual(value);
+});
+
 test('the properties of an empty key are not those of its mapping', () => {
   const options = { mapAsMap: true };
   expect(YAML.parse('a:\n  !!str : 1\n', options)).toEqual(new Map([['a', new Map([['', 1]])]]));
