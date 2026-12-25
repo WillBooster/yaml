@@ -1321,6 +1321,27 @@ test.each(['\n', '\r', '\r\n'])('a header comment that a formatter breaks with %
   }
 });
 
+test.each(['map', 'seq', '!own'])('a tag without a writer writes the collection that it creates as %s', (name) => {
+  const tag = name.startsWith('!') ? name : `tag:yaml.org,2002:${name}`;
+  class Person {}
+  const doc = new YAML.Document(new Person(), {
+    customTags: (tags) => [
+      ...tags.filter((other) => typeof other === 'string' || other.tag !== tag),
+      {
+        tag,
+        identify: (value) => value instanceof Person,
+        resolve: String,
+        createNode: (schema) => {
+          const node = name === 'seq' ? new YAML.YAMLSeq(schema) : new YAML.YAMLMap(schema);
+          node.items.push((name === 'seq' ? new YAML.Scalar('alice') : new YAML.Pair('name', 'alice')) as never);
+          return node;
+        },
+      },
+    ],
+  });
+  expect(YAML.parse(doc.toString(), { logLevel: 'silent' })).toEqual(doc.toJS());
+});
+
 test('the default for directives of a document applies to its markers', () => {
   const options = { toStringDefaults: { directives: false }, logLevel: 'silent' } as const;
   for (const source of ['? - a\n', 'k:\n  ? - a\n', '---\na: 1\n']) {

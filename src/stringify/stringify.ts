@@ -113,13 +113,13 @@ export function createStringifyContext(
 
 function getTagObject(tags: Array<ScalarTag | CollectionTag>, item: Node) {
   if (item.tag) {
-    // A built-in scalar tag can't stringify a collection that is tagged with it
+    // The writer of a built-in scalar tag can't stringify a collection
     const match = tags.filter(
       t =>
         t.tag === item.tag &&
         (t.collection ||
           !isCollection(item) ||
-          !t.tag.startsWith('tag:yaml.org,2002:') ||
+          !t.stringify ||
           hasCustomWriter(t, item))
     )
     // Resolvers of users may return strings that differ from their source
