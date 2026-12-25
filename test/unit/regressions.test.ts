@@ -917,6 +917,21 @@ test('a document comment stays out of an open key that a tag writes', () => {
   }
 });
 
+test.each(['? - a', '- ? - a', 'a: 1\n? a: 1', 'a: 1'])(
+  'a document comment stays out of a collection that writes itself as %j',
+  (text) => {
+    class CustomMap extends YAML.YAMLMap {
+      override toString(): string {
+        return text;
+      }
+    }
+    const options = { customTags: [{ tag: '!a', collection: 'map', nodeClass: CustomMap }] } as const;
+    const doc = YAML.parseDocument('!a\nb: 1\n...\n', { customTags: [...options.customTags] });
+    doc.comment = ' first\n last';
+    expect(YAML.parseDocument(doc.toString(), { logLevel: 'silent' }).comment).toBe(doc.comment);
+  }
+);
+
 test('a document comment stays out of a root block scalar that a tag writes', () => {
   const texts = [
     '| # x\na',

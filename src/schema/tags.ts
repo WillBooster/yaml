@@ -1,3 +1,5 @@
+import { isCollection } from '../nodes/identity.ts'
+import type { Node } from '../nodes/Node.ts'
 import type { SchemaOptions } from '../options.ts'
 import { map } from './common/map.ts'
 import { nullTag } from './common/null.ts'
@@ -55,13 +57,20 @@ const builtinTests = new Set(
   [...core, ...yaml11, merge].map(tag => tag.default && tag.test)
 )
 
-const builtinStringifiers = new Set(
-  [...core, ...yaml11, merge].map(tag => tag.stringify)
+const builtinWriters = new Set<unknown>(
+  [...core, ...json, ...yaml11, merge].flatMap(
+    (tag: CollectionTag | ScalarTag) => [
+      tag.stringify,
+      (tag.nodeClass as { prototype: object } | undefined)?.prototype.toString
+    ]
+  )
 )
 
-/** @returns `true` if the `tag` may write any YAML, unlike the built-in ones */
-export const hasCustomStringifier = (tag: CollectionTag | ScalarTag) =>
-  !!tag.stringify && !builtinStringifiers.has(tag.stringify)
+/** @returns `true` if `node` is written by custom code, which may write any YAML */
+export const hasCustomWriter = (tag: CollectionTag | ScalarTag, node: Node) =>
+  tag.stringify
+    ? !builtinWriters.has(tag.stringify)
+    : isCollection(node) && !builtinWriters.has(node.toString)
 
 /** @returns `true` if `mayMatchBuiltinTag()` covers the tests of all `tags` */
 export const hasOnlyBuiltinTests = (tags: Array<CollectionTag | ScalarTag>) =>

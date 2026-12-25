@@ -12,7 +12,7 @@ import type { Node } from '../nodes/Node.ts'
 import type { Scalar } from '../nodes/Scalar.ts'
 import type { ToStringOptions } from '../options.ts'
 import {
-  hasCustomStringifier,
+  hasCustomWriter,
   hasOnlyBuiltinTests,
   isUnresolvedBy
 } from '../schema/tags.ts'
@@ -32,7 +32,7 @@ export type StringifyContext = {
   /**
    * The end of the text written so far if a comment after it may be read as a
    * part of it: a key without a value indicator, with its `?`, or a node that
-   * a custom tag has written. Tracked if the document has a comment.
+   * custom code has written. Tracked if the document has a comment.
    */
   textEnd?: { source: string | undefined }
   indent: string
@@ -214,7 +214,7 @@ export function stringify(
         ? stringifyString(node, ctx, onComment, onChompKeep)
         : node.toString(ctx, onComment, onChompKeep)
   ctx.emptyNode = str === '' ? node : undefined
-  if (ctx.textEnd && hasCustomStringifier(tagObj))
+  if (ctx.textEnd && hasCustomWriter(tagObj, node))
     ctx.textEnd.source = ctx.indent + str
   if (!props) return str
   return isScalar(node) || str[0] === '{' || str[0] === '['
