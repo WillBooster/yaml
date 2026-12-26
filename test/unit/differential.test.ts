@@ -168,7 +168,12 @@ const knownMissedErrors = new RegExp(
 const falseYaml11Number = /\d[eE]\d|(?<![\d_.])\d[\d_]*[eE]|(?<![\d.])\.(?![\d.])|(?<![\d.])0\d*[89]/u;
 
 // Upstream drops lines containing only spaces even when the indicator leaves content spaces.
-const explicitPadding = /(?:^|\n)(?:[a-z]: )?[|>][1-9] *\r?\n[ \r\n]*$/u;
+function hasExplicitPadding(source: string): boolean {
+  const match = /(?:^|\n)(?:[a-z]: )?[|>](?<indent>[1-9]) *\r?\n(?<body>[ \r\n]*)$/u.exec(source);
+  if (!match?.groups) return false;
+  const indent = Number(match.groups.indent);
+  return match.groups.body?.split(/\r?\n/u).some((line) => line.length > indent) ?? false;
+}
 
 test('plain scalars that no built-in tag may match match none', () => {
   // oxlint-disable-next-line typescript/no-misused-spread -- The string is ASCII only.
@@ -218,7 +223,7 @@ test('parses random input like upstream', () => {
     if (falseErrors.length > 0 || missedErrors.length > 0) continue;
     if (!isDeepStrictEqual(actual.values, expected.values)) {
       if (falseYaml11Number.test(source) && (options.version === '1.1' || source.includes('%YAML 1.1'))) continue;
-      if (explicitPadding.test(source)) continue;
+      if (hasExplicitPadding(source)) continue;
       // The string for a collection as an object key includes its comments, which may belong to another node.
       collectionKeyCount++;
       const mapOptions = { ...options, mapAsMap: true };
@@ -276,7 +281,7 @@ test('writes parsed documents like upstream, unless that changes their value', (
       expect(messages.filter((message) => !knownMissedErrors.test(message))).toEqual([]);
       continue;
     }
-    if (explicitPadding.test(source)) {
+    if (hasExplicitPadding(source)) {
       expect(actual.keepsValue).toBe(true);
       continue;
     }
@@ -331,7 +336,9 @@ function readDocuments(
   return {
     errors: documents
       // Upstream miscounts some lines, and reports some positions around an empty node differently.
-      .flatMap((document, i) => document.errors.map((error) => `${i}: ${error.code} ${withoutPosition(error.message)}`))
+      .flatMap((document, i) =>
+        document.errors.map((error) => `${i}: ${error.code} ${withoutPosition(error.message, source)}`)
+      )
       .toSorted(),
     values: documents.map((document) =>
       document.errors.length > 0 ? undefined : attempt(() => document.toJS(options))
@@ -340,9 +347,9 @@ function readDocuments(
   };
 }
 
-function withoutPosition(message: string): string {
+function withoutPosition(message: string, source = ''): string {
   // Preserved block padding can appear in the quoted payload of an unexpected scalar token.
-  if (message.startsWith('Unexpected scalar token in YAML stream:')) {
+  if (message.startsWith('Unexpected scalar token in YAML stream:') && /[|>][1-9]/u.test(source)) {
     message = message.replace(/\\n +"/u, String.raw`\n"`);
   }
   return message.replace(/ at line \d+, column \d+:.*/su, '');
