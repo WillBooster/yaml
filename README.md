@@ -108,7 +108,8 @@ unless it fixes a violation of the YAML specification. `parse()` and `parseDocum
 the call stack as an error with the code `RESOURCE_EXHAUSTION`; writing such data, or converting deeply nested collection
 keys to an object, throws a `RangeError`.
 
-Set `maxAliasCount` for the expansion of aliases, as in `yaml`; it is 100 by default.
+For `parse()` and `document.toJS()`, `maxAliasCount` controls alias expansion and defaults to 100.
+`parseStringKeyedTree()` takes only the source and uses the fixed expanded-tree budget described above.
 
 ## Migrating from yaml
 
