@@ -31,7 +31,12 @@ no `eval`, and runs in Node.js, Bun, browsers, and Cloudflare Workers. Its types
 Use `parseStringKeyedTree(source)` for a single document of scalar values, arrays and objects.
 It uses the core schema even with a YAML 1.1 directive, keeps `<<` as a literal key and rejects parser diagnostics.
 It accepts explicit whole-number floats and binary or signed radix integers. For example, `!!int 0b10` is 2,
-while untagged `0b10` stays a string. Each resolved scalar key becomes its JavaScript string name.
+while untagged `0b10` stays a string. By default, overflowing numbers resolve to infinity.
+
+Use `parseStringKeyedTreePreservingOverflow(source)` to keep the original text of overflowing
+numbers such as `12e345`. With this option an explicit numeric tag on an overflowing value causes an error.
+YAML infinities such as `.inf` and `-.inf` still resolve to numbers. Each resolved scalar key becomes its
+JavaScript string name.
 A collection key or two keys with the same name, such as `01` and `"1"`, cause an error.
 
 Aliases expand to independent copies. Circular or unresolved references fail. The expanded tree is limited to
@@ -109,7 +114,7 @@ the call stack as an error with the code `RESOURCE_EXHAUSTION`; writing such dat
 keys to an object, throws a `RangeError`.
 
 For `parse()` and `document.toJS()`, `maxAliasCount` controls alias expansion and defaults to 100.
-`parseStringKeyedTree()` takes only the source and uses the fixed expanded-tree budget described above.
+`parseStringKeyedTree()` uses the fixed expanded-tree budget described above.
 
 ## Migrating from yaml
 

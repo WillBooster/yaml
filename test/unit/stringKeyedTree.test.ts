@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { parse, parseStringKeyedTree } from 'yaml';
+import { parse, parseStringKeyedTree, parseStringKeyedTreePreservingOverflow as readCatalog } from 'yaml';
 
 test('uses core scalar names and leaves ordinary YAML reads unchanged', () => {
   const input = '%YAML 1.1\n---\nnull: Yes\nTRUE: true\n01: [a, b]\n!!float 5: star\n!!int 0b10: two\n0b10: literal';
@@ -46,4 +46,16 @@ test('counts each expanded value against the larger of the two node limits', () 
   const over = rows + '- x\n';
   expect(() => parseStringKeyedTree(over)).toThrow(expect.objectContaining({ code: 'RESOURCE_EXHAUSTION' }));
   expect(parseStringKeyedTree(over + '#'.repeat(6300))).toHaveLength(124);
+});
+
+test('keeps overflowing names distinct from YAML infinities and checks duplicates after resolving aliases', () => {
+  expect(parseStringKeyedTree('12e345: !!float 12e345')).toEqual({ Infinity });
+  expect(readCatalog('id: &id 12e345\ncolors: {*id : lime, .inf: white, 9e0420: blue}')).toEqual({
+    id: '12e345',
+    colors: { '12e345': 'lime', Infinity: 'white', '9e0420': 'blue' },
+  });
+  expect(() => readCatalog('id: &id 12e345\ncolors: {"12e345": X, *id : Y}')).toThrow(
+    expect.objectContaining({ code: 'DUPLICATE_KEY' })
+  );
+  expect(() => readCatalog('!!float 12e345: X')).toThrow(/out of range/);
 });
