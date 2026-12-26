@@ -37,7 +37,7 @@ interface TreeOptions {
  * objects. Reject parser diagnostics, complex keys and duplicate property names. */
 export function parseStringKeyedTree(source: string, options?: TreeOptions): unknown
 export function parseStringKeyedTree(source: string): unknown
-export function parseStringKeyedTree(source: string, options: TreeOptions = {}): unknown {
+export function parseStringKeyedTree(source: string, options: TreeOptions | undefined = undefined): unknown {
   const lineCounter = new LineCounter()
   const doc = parseDocument(source, {
     lineCounter,
@@ -52,7 +52,7 @@ export function parseStringKeyedTree(source: string, options: TreeOptions = {}):
   try {
     const { targets } = getAliasResolveCache(doc)
     return convert(doc.contents, {
-      scalarValue: options.preserveOverflow ? overflowSafeValue : node => node.value,
+      scalarValue: options?.preserveOverflow === true ? overflowSafeValue : node => node.value,
       targets,
       active: new Set(),
       remaining: Math.max(100_000, 16 * source.length)
