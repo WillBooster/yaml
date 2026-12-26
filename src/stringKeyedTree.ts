@@ -35,7 +35,7 @@ interface TreeOptions {
 
 /** Parse one document into a bounded tree of core scalar values, arrays and
  * objects. Reject parser diagnostics, complex keys and duplicate property names. */
-export function parseStringKeyedTree(source: string, options: TreeOptions): unknown
+export function parseStringKeyedTree(source: string, options?: TreeOptions): unknown
 export function parseStringKeyedTree(source: string): unknown
 export function parseStringKeyedTree(source: string, options: TreeOptions = {}): unknown {
   const lineCounter = new LineCounter()
