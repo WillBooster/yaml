@@ -275,17 +275,20 @@ test('writes parsed documents like upstream, unless that changes their value', (
     if (rewriteDocument(upstream, expected.output, options)?.output !== expected.output) continue;
     comparedCount++;
     const actual = rewriteDocument(YAML, source, options);
+    if (paddingValues.has(source)) {
+      if (!actual) throw new Error('Expected a document for the padding example');
+      const output = YAML.parseDocument(actual.output);
+      expect(output.toJS()).toEqual(paddingValues.get(source));
+      expect(output.contents?.commentBefore).toBe(YAML.parseDocument(source).contents?.commentBefore);
+      expect(actual.keepsValue).toBe(true);
+      continue;
+    }
     if (isDeepStrictEqual(actual, expected)) continue;
     if (!actual) {
       const { errors } = YAML.parseDocument(source, { logLevel: 'silent' });
       const messages = errors.map((error) => `${error.code} ${error.message}`);
       expect(messages).not.toEqual([]);
       expect(messages.filter((message) => !knownMissedErrors.test(message))).toEqual([]);
-      continue;
-    }
-    if (paddingValues.has(source)) {
-      expect(YAML.parse(actual.output)).toEqual(paddingValues.get(source));
-      expect(actual.keepsValue).toBe(true);
       continue;
     }
     // Upstream loses the empty lines around some empty nodes, and adds some to an empty document.
