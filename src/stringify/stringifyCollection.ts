@@ -89,6 +89,8 @@ function stringifyBlockCollection(
   let str: string
   if (lines.length === 0) {
     str = flowChars.start + flowChars.end
+  } else if (!indent) {
+    str = lines.join('\n')
   } else {
     str = lines[0]
     for (let i = 1; i < lines.length; ++i) {

@@ -4,6 +4,7 @@ import type { ComposeErrorHandler } from './composer.ts'
 export interface ResolvePropsArg {
   /** See `ComposeContext` */
   inKey?: boolean
+  splitEmpty?: boolean
   flow?: 'flow map' | 'flow sequence'
   indicator: 'doc-start' | 'explicit-key-ind' | 'map-value-ind' | 'seq-item-ind'
   next: Token | null | undefined
@@ -18,6 +19,7 @@ export function resolveProps(
   {
     flow,
     inKey,
+    splitEmpty,
     indicator,
     next,
     offset,
@@ -30,6 +32,7 @@ export function resolveProps(
   let spaceBefore = false
   let atNewline = startOnNewline
   let hasSpace = startOnNewline
+  let commentBefore = ''
   let comment = ''
   let commentSep = ''
   let hasNewline = false
@@ -100,7 +103,11 @@ export function resolveProps(
       case 'newline':
         if (atNewline) {
           if (comment) comment += token.source
-          else if (!(found && indicator === 'seq-item-ind') && !atExplicitKey)
+          else if (
+            !commentBefore &&
+            !(found && indicator === 'seq-item-ind') &&
+            !atExplicitKey
+          )
             spaceBefore = true
         } else commentSep += token.source
         atNewline = true
@@ -140,7 +147,10 @@ export function resolveProps(
         break
       }
       case indicator:
-        // Could here handle preceding comments differently
+        if (splitEmpty && comment) {
+          commentBefore = comment
+          comment = commentSep = ''
+        }
         if (anchor || tag)
           onError(
             token,
@@ -202,6 +212,7 @@ export function resolveProps(
     comma,
     found,
     spaceBefore,
+    commentBefore,
     comment,
     hasNewline,
     anchor,

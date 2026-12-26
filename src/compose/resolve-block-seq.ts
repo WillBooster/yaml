@@ -4,9 +4,9 @@ import type { CollectionTag } from '../schema/types.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
-import { splitEmptyNodeComment } from './split-comment.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
 
+// code-gauge-allow functionCognitiveComplexity -- Keep upstream sequence validation and composition together.
 export function resolveBlockSeq(
   { composeNode, composeEmptyNode }: ComposeNode,
   ctx: ComposeContext,
@@ -24,6 +24,7 @@ export function resolveBlockSeq(
   for (const { start, value } of bs.items) {
     const props = resolveProps(start, {
       indicator: 'seq-item-ind',
+      splitEmpty: !value && !ctx.inKey,
       next: value,
       offset,
       onError,
@@ -49,8 +50,6 @@ export function resolveBlockSeq(
     const node = value
       ? composeNode(ctx, value, props, onError)
       : composeEmptyNode(ctx, props.end, start, null, props, onError)
-    if (!value && props.comment && !ctx.inKey)
-      splitEmptyNodeComment(node, start, props.found)
     if (ctx.schema.compat) flowIndentCheck(bs.indent, value, onError)
     offset = node.range[2]
     seq.items.push(node)
