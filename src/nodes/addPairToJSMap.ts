@@ -28,14 +28,7 @@ export function addPairToJSMap(
     } else {
       const stringKey = stringifyKey(key, jsKey, ctx)
       const jsValue = toJS(value, stringKey, ctx)
-      if (stringKey in map)
-        Object.defineProperty(map, stringKey, {
-          value: jsValue,
-          writable: true,
-          enumerable: true,
-          configurable: true
-        })
-      else map[stringKey] = jsValue
+      setObjectValue(map, stringKey, jsValue)
     }
   }
   return map
@@ -68,4 +61,19 @@ function stringifyKey(
     return strKey
   }
   return JSON.stringify(jsKey)
+}
+
+export function setObjectValue(
+  map: Record<string, unknown>,
+  stringKey: string,
+  jsValue: unknown
+) {
+  if (stringKey in map)
+    Object.defineProperty(map, stringKey, {
+      value: jsValue,
+      writable: true,
+      enumerable: true,
+      configurable: true
+    })
+  else map[stringKey] = jsValue
 }

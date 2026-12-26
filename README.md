@@ -26,6 +26,17 @@ String(document); // 'a: 2 # kept\n'
 The [documentation of `yaml`](https://eemeli.org/yaml/) describes the whole API. The package has no dependencies, needs
 no `eval`, and runs in Node.js, Bun, browsers, and Cloudflare Workers. Its types need TypeScript 5.0 or later.
 
+### Parsing string-keyed data
+
+Use `parseStringKeyedTree(source)` for a single document of scalar values, arrays and objects.
+It uses the core schema even with a YAML 1.1 directive, keeps `<<` as a literal key and rejects parser diagnostics.
+It accepts explicit whole-number floats and binary or signed radix integers. For example, `!!int 0b10` is 2,
+while untagged `0b10` stays a string. Each resolved scalar key becomes its JavaScript string name.
+A collection key or two keys with the same name, such as `01` and `"1"`, cause an error.
+
+Aliases expand to independent copies. Circular or unresolved references fail. The expanded tree is limited to
+the larger of 100,000 value nodes and 16 times the input length in UTF-16 code units.
+
 ## Differences from yaml 2.9.1
 
 Removed:
