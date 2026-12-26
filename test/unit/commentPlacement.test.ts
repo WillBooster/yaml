@@ -92,3 +92,14 @@ test.each(['1', '[1]'])('a commented-out line after %j stays separate from the v
     expect(YAML.parseDocument(text).toString()).toBe(text);
   }
 });
+
+test.each(['!!set\n? a # note\n', '!!set {a # note\n}\n'])(
+  'a set with simple keys can be reopened after writing %j',
+  (source) => {
+    const options = { version: '1.1' } as const;
+    const doc = YAML.parseDocument(source, options);
+    const text = doc.toString({ simpleKeys: true, collectionStyle: 'block' });
+    expect(text).toContain('# note');
+    expect(YAML.parse(text, options)).toEqual(new Set(['a']));
+  }
+);

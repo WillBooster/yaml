@@ -102,6 +102,12 @@ export function stringifyPair(
   }
 
   if (keyCommentDone) keyComment = null
+  // A comment after the colon would make the implicit null invalid in a set.
+  if (simpleKeys && keyComment && value == null) {
+    const before = indentComment(commentString(keyComment), indent).trimStart()
+    if (before) str = before + '\n' + indent + str
+    keyComment = null
+  }
   if (explicitKey) {
     if (keyComment)
       str += lineComment(str, ctx.indent, commentString(keyComment))
