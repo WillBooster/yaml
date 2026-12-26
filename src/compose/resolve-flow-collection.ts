@@ -52,7 +52,7 @@ export function resolveFlowCollection(
     })
     const trailing =
       !props.found && !props.anchor && !props.tag && !sep && !value
-    const bareHash =
+    const extendEmptyKey =
       props.comment &&
       coll.items.length &&
       !(trailing && preserve) &&
@@ -113,8 +113,7 @@ export function resolveFlowCollection(
       const keyNode = key
         ? composeNode(ctx, key, props, onError)
         : composeEmptyNode(ctx, keyStart, start, null, props, onError)
-      // yaml 2.x counts a bare hash in the range of the next empty key.
-      if (!key && bareHash) keyNode.range[2] = props.end
+      if (!key && extendEmptyKey) keyNode.range[2] = props.end
       if (isBlock(key)) onError(keyNode.range, 'BLOCK_IN_FLOW', blockMsg)
       ctx.atKey = false
       ctx.inKey = inKey
@@ -240,7 +239,10 @@ function attachInlineComment(
   const last = coll.items[coll.items.length - 1]
   const prev = isPair(last) ? last.value ?? last.key : last
   prev.comment = prev.comment ? prev.comment + '\n' + inline : inline
+  // yaml 2.x keeps a bare hash and skips just one separator character
+  // after a named comment when computing the next empty key's range.
+  const extend = token.source === '#' || props.comment.length > inline.length + 1
   const crlf = !preserve && props.comment.startsWith('\r\n', inline.length)
   props.comment = props.comment.substring(inline.length + (crlf ? 2 : 1))
-  return token.source === '#'
+  return extend
 }

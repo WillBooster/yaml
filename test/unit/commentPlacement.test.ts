@@ -43,6 +43,7 @@ test.each(['- a\n# before\n- # after\n- b\n', 'a: 1\n# before\n? # after\n:\n  b
 test.each([
   ['{a: 1, #\n : v}', [7, 7, 10]],
   ['{a: 1, #\n ?\n : v}', [11, 11, 13]],
+  ['{a: 1, # text\r\n\r\n : v}', [7, 7, 18]],
   ['{a: 1, # text\n : v}', [7, 7, 7]],
 ] as const)('the empty key in %j retains its source range', (source, range) => {
   const doc = YAML.parseDocument<YAML.YAMLMap<YAML.Scalar>>(source);
