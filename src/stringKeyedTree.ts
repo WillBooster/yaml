@@ -31,15 +31,16 @@ const numbers = [
 /** Parse one document into a bounded tree of core scalar values, arrays and
  * objects. Reject parser diagnostics, complex keys and duplicate property names. */
 export function parseStringKeyedTree(source: string): unknown {
-  return parseTree(source, node => node.value)
+  return parseTree(source, 'strict')
 }
 
-/** Like parseStringKeyedTree, preserving implicit overflow as text and rejecting explicit numeric overflow. */
+/** Like parseStringKeyedTree, preserving implicit overflow as text and rejecting explicit numeric overflow.
+ * Allows anchors and aliases ending in a colon. Unresolved aliases still fail. */
 export function parseStringKeyedTreePreservingOverflow(source: string): unknown {
-  return parseTree(source, overflowSafeValue)
+  return parseTree(source, 'catalog')
 }
 
-function parseTree(source: string, scalarValue: TreeContext['scalarValue']): unknown {
+function parseTree(source: string, mode: 'strict' | 'catalog'): unknown {
   const lineCounter = new LineCounter()
   const doc = parseDocument(source, {
     lineCounter,
@@ -49,12 +50,17 @@ function parseTree(source: string, scalarValue: TreeContext['scalarValue']): unk
     uniqueKeys: false,
     customTags: numbers
   })
-  const problem = doc.errors[0] ?? doc.warnings[0]
+  const problem = doc.errors[0] ?? doc.warnings.find(
+    warning =>
+      mode === 'strict' ||
+      warning.code !== 'BAD_ALIAS' ||
+      source[warning.pos[0]] !== ':'
+  )
   if (problem) throw problem
   try {
     const { targets } = getAliasResolveCache(doc)
     return convert(doc.contents, {
-      scalarValue,
+      scalarValue: mode === 'catalog' ? overflowSafeValue : node => node.value,
       targets,
       active: new Set(),
       remaining: Math.max(100_000, 16 * source.length)
