@@ -103,3 +103,18 @@ test.each(['!!set\n? a # note\n', '!!set {a # note\n}\n'])(
     expect(YAML.parse(text, options)).toEqual(new Set(['a']));
   }
 );
+
+test.each([
+  ['outer:\n  ? a # a only\n  b: 3\n', 'outer'],
+  ['- {a, # a only\n b: 3}\n', 0],
+  ['outer: !!set {a, # a only\n b}\n', 'outer'],
+  ['- !!set # tag\n  # a only\n  a: null\n  b: null\n', 0],
+] as const)('deleting the first entry of %j removes its comment after reopening', (source, parent) => {
+  const options = { simpleKeys: true, collectionStyle: 'block' } as const;
+  const text = YAML.parseDocument(source).toString(options);
+  expect(text).toContain('# a only');
+  const doc = YAML.parseDocument(text);
+  expect(doc.deleteIn([parent, 'a'])).toBe(true);
+  expect(doc.toString(options)).not.toContain('# a only');
+  if (source.includes('# tag')) expect(doc.toString(options)).toContain('# tag');
+});

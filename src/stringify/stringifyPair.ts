@@ -13,6 +13,7 @@ export function stringifyPair(
 ) {
   const {
     allNullValues,
+    inSet,
     doc,
     indent,
     indentStep,
@@ -50,6 +51,7 @@ export function stringifyPair(
   ctx = {
     ...ctx,
     allNullValues: false,
+    inSet: false,
     blockIndentSize: keyIndent.length - indent.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
     indent: keyIndent
@@ -103,7 +105,7 @@ export function stringifyPair(
 
   if (keyCommentDone) keyComment = null
   // A comment after the colon would make the implicit null invalid in a set.
-  if (simpleKeys && keyComment && value == null) {
+  if (inSet && simpleKeys && keyComment && value == null) {
     const before = indentComment(commentString(keyComment), indent).trimStart()
     if (before) str = before + '\n' + indent + str
     keyComment = null

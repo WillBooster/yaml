@@ -1,6 +1,7 @@
 import { YAMLSeq } from '../nodes/YAMLSeq.ts'
 import type { BlockSequence } from '../parse/cst.ts'
 import type { CollectionTag } from '../schema/types.ts'
+import { moveSetComment } from './compose-doc.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
@@ -50,6 +51,7 @@ export function resolveBlockSeq(
     const node = value
       ? composeNode(ctx, value, props, onError)
       : composeEmptyNode(ctx, props.end, start, null, props, onError)
+    if (props.tag && !ctx.inKey) moveSetComment(node, start)
     if (ctx.schema.compat) flowIndentCheck(bs.indent, value, onError)
     offset = node.range[2]
     seq.items.push(node)
