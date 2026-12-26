@@ -59,3 +59,12 @@ test('keeps overflowing names distinct from YAML infinities and checks duplicate
   );
   expect(() => readCatalog('!!float 12e345: X')).toThrow(/out of range/);
 });
+
+test('catalogs can reuse a name ending in a colon without masking errors or unrelated warnings', () => {
+  const source = 'label: &Menu: "Menu:"\nsettings: *Menu:';
+  expect(readCatalog(source)).toEqual({ label: 'Menu:', settings: 'Menu:' });
+  expect(() => parseStringKeyedTree(source)).toThrow(/ambiguous/);
+  expect(() => readCatalog('settings: *Menu:')).toThrow(/Unresolved alias/);
+  expect(() => readCatalog(source + '\nnext: !unknown value')).toThrow(/Unresolved tag/iu);
+  expect(() => readCatalog('label: &Menu: "Menu:"\n  *Menu: value')).toThrow();
+});

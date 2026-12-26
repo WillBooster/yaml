@@ -35,8 +35,11 @@ while untagged `0b10` stays a string. By default, overflowing numbers resolve to
 
 Use `parseStringKeyedTreePreservingOverflow(source)` to keep the original text of overflowing
 numbers such as `12e345`. With this option an explicit numeric tag on an overflowing value causes an error.
-YAML infinities such as `.inf` and `-.inf` still resolve to numbers. Each resolved scalar key becomes its
-JavaScript string name.
+YAML infinities such as `.inf` and `-.inf` still resolve to numbers. This reader also accepts anchors and
+aliases ending in a colon, such as `&Menu:` and `*Menu:`. The colon is part of the name. Other parser
+diagnostics still cause an error.
+
+Each resolved scalar key becomes its JavaScript string name.
 A collection key or two keys with the same name, such as `01` and `"1"`, cause an error.
 
 Aliases expand to independent copies. Circular or unresolved references fail. The expanded tree is limited to
