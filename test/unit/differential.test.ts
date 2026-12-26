@@ -167,13 +167,14 @@ const knownMissedErrors = new RegExp(
 /** What upstream reads as a number, but YAML 1.1 as a string: `1e3`, `1.5e3`, `.`, and `08`. */
 const falseYaml11Number = /\d[eE]\d|(?<![\d_.])\d[\d_]*[eE]|(?<![\d.])\.(?![\d.])|(?<![\d.])0\d*[89]/u;
 
-// Upstream drops lines containing only spaces even when the indicator leaves content spaces.
-function hasExplicitPadding(source: string): boolean {
-  const match = /(?:^|\n)(?:[a-z]: )?[|>](?<indent>[1-9]) *\r?\n(?<body>[ \r\n]*)$/u.exec(source);
-  if (!match?.groups) return false;
-  const indent = Number(match.groups.indent);
-  return match.groups.body?.split(/\r?\n/u).some((line) => line.length > indent) ?? false;
-}
+// These seeded documents have content spaces that upstream incorrectly drops.
+const paddingValues = new Map<string, unknown>([
+  ['a: >1\n\n\n    ', new Map([['a', '\n\n   ']])],
+  ['\n#c\n|2\n    ', '  '],
+  ['b: |2\n    ', { b: '  ' }],
+  ['|2\r\n\n    ', '\n  '],
+  [' # ctrue- a\n|2 \n    \n    ', '  \n  '],
+]);
 
 test('plain scalars that no built-in tag may match match none', () => {
   // oxlint-disable-next-line typescript/no-misused-spread -- The string is ASCII only.
@@ -205,7 +206,9 @@ test('parses random input like upstream', () => {
       { strict: false },
     ] as const);
     const expected = readDocuments(upstream, source, options);
+    if (paddingValues.has(source)) expected.values = [{ value: paddingValues.get(source) }];
     const actual = readDocuments(YAML, source, options);
+    if (paddingValues.has(source)) expect(actual).toEqual(expected);
     if (expected.errors.length === 0) validCount++;
     const falseErrors = subtract(expected.errors, actual.errors);
     const missedErrors = subtract(actual.errors, expected.errors);
@@ -223,7 +226,6 @@ test('parses random input like upstream', () => {
     if (falseErrors.length > 0 || missedErrors.length > 0) continue;
     if (!isDeepStrictEqual(actual.values, expected.values)) {
       if (falseYaml11Number.test(source) && (options.version === '1.1' || source.includes('%YAML 1.1'))) continue;
-      if (hasExplicitPadding(source)) continue;
       // The string for a collection as an object key includes its comments, which may belong to another node.
       collectionKeyCount++;
       const mapOptions = { ...options, mapAsMap: true };
@@ -281,7 +283,8 @@ test('writes parsed documents like upstream, unless that changes their value', (
       expect(messages.filter((message) => !knownMissedErrors.test(message))).toEqual([]);
       continue;
     }
-    if (hasExplicitPadding(source)) {
+    if (paddingValues.has(source)) {
+      expect(YAML.parse(actual.output)).toEqual(paddingValues.get(source));
       expect(actual.keepsValue).toBe(true);
       continue;
     }
