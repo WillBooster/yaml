@@ -51,8 +51,9 @@ export function resolveFlowCollection(
     })
     const trailing =
       !props.found && !props.anchor && !props.tag && !sep && !value
-    if (props.comment && coll.items.length && !(trailing && ctx.inKey))
-      props.comment = attachInlineComment(coll, start, props.comment, ctx.inKey)
+    const bareHash =
+      props.comment && coll.items.length && !(trailing && ctx.inKey) &&
+      attachInlineComment(coll, start, props, ctx.inKey)
     if (!props.found) {
       if (trailing) {
         if (i === 0 && props.comma)
@@ -109,6 +110,8 @@ export function resolveFlowCollection(
       const keyNode = key
         ? composeNode(ctx, key, props, onError)
         : composeEmptyNode(ctx, keyStart, start, null, props, onError)
+      // yaml 2.x counts a bare hash in the range of the next empty key.
+      if (!key && bareHash) keyNode.range[2] = props.end
       if (isBlock(key)) onError(keyNode.range, 'BLOCK_IN_FLOW', blockMsg)
       ctx.atKey = false
       ctx.inKey = inKey
@@ -224,17 +227,18 @@ export function resolveFlowCollection(
 function attachInlineComment(
   coll: YAMLMap.Parsed | YAMLSeq.Parsed,
   start: SourceToken[],
-  comment: string,
+  props: { comment: string },
   inKey: boolean
 ) {
   const token = start.find(t => t.type !== 'comma' && t.type !== 'space')
-  if (token?.type !== 'comment') return comment
+  if (token?.type !== 'comment') return false
   // In collection keys, keep the spelling used for JS property names.
   const inline = token.source.substring(1) || (inKey ? '' : ' ')
-  if (!inline) return comment
+  if (!inline) return false
   const last = coll.items[coll.items.length - 1]
   const prev = isPair(last) ? last.value ?? last.key : last
   prev.comment = prev.comment ? prev.comment + '\n' + inline : inline
-  const crlf = !inKey && comment.startsWith('\r\n', inline.length)
-  return comment.substring(inline.length + (crlf ? 2 : 1))
+  const crlf = !inKey && props.comment.startsWith('\r\n', inline.length)
+  props.comment = props.comment.substring(inline.length + (crlf ? 2 : 1))
+  return token.source === '#'
 }
