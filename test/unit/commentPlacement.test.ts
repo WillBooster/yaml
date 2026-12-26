@@ -48,3 +48,20 @@ test.each([
   const doc = YAML.parseDocument<YAML.YAMLMap<YAML.Scalar>>(source);
   expect(doc.contents?.items[1]?.key.range).toEqual(range);
 });
+
+test.each(['!!set {a: null, # last\n}', '!!set {a: , #\n b: null}'])(
+  'inline comments keep %j a valid set',
+  (source) => {
+    const doc = YAML.parseDocument(source, { version: '1.1' });
+    expect(doc.errors).toEqual([]);
+    expect(doc.toJS()).toBeInstanceOf(Set);
+    expect(doc.toString()).toContain('#');
+  }
+);
+
+test.each([
+  ['!!pairs [[a, # last\n]]', '[ a ]'],
+  ['!!pairs\n- [a, #\n   b]\n', '[\n  a,\n  #\n  b\n]'],
+])('a sequence promoted to a key keeps its name in %j', (source, name) => {
+  expect(YAML.parse(source, { logLevel: 'silent' })).toHaveProperty(['0', name]);
+});

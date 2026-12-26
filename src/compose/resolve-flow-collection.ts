@@ -35,6 +35,7 @@ export function resolveFlowCollection(
   if (atRoot) ctx.atRoot = false
   if (ctx.atKey) ctx.atKey = false
 
+  const preserve = ctx.inKey || !!ctx.inTaggedCollection
   let offset = fc.offset + fc.start.source.length
   for (let i = 0; i < fc.items.length; ++i) {
     const collItem = fc.items[i]
@@ -52,8 +53,10 @@ export function resolveFlowCollection(
     const trailing =
       !props.found && !props.anchor && !props.tag && !sep && !value
     const bareHash =
-      props.comment && coll.items.length && !(trailing && ctx.inKey) &&
-      attachInlineComment(coll, start, props, ctx.inKey)
+      props.comment &&
+      coll.items.length &&
+      !(trailing && preserve) &&
+      attachInlineComment(coll, start, props, preserve)
     if (!props.found) {
       if (trailing) {
         if (i === 0 && props.comma)
@@ -228,17 +231,16 @@ function attachInlineComment(
   coll: YAMLMap.Parsed | YAMLSeq.Parsed,
   start: SourceToken[],
   props: { comment: string },
-  inKey: boolean
+  preserve: boolean
 ) {
   const token = start.find(t => t.type !== 'comma' && t.type !== 'space')
   if (token?.type !== 'comment') return false
-  // In collection keys, keep the spelling used for JS property names.
-  const inline = token.source.substring(1) || (inKey ? '' : ' ')
+  const inline = token.source.substring(1) || (preserve ? '' : ' ')
   if (!inline) return false
   const last = coll.items[coll.items.length - 1]
   const prev = isPair(last) ? last.value ?? last.key : last
   prev.comment = prev.comment ? prev.comment + '\n' + inline : inline
-  const crlf = !inKey && props.comment.startsWith('\r\n', inline.length)
+  const crlf = !preserve && props.comment.startsWith('\r\n', inline.length)
   props.comment = props.comment.substring(inline.length + (crlf ? 2 : 1))
   return token.source === '#'
 }

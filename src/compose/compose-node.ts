@@ -20,6 +20,7 @@ export interface ComposeContext {
    * of an object property, so these must not be moved.
    */
   inKey: boolean
+  inTaggedCollection?: boolean
   /** If false, tags must be tested even if `mayMatchBuiltinTag()` is false */
   onlyBuiltinTests: boolean
   options: Readonly<Required<Omit<ParseOptions, 'lineCounter'>>>

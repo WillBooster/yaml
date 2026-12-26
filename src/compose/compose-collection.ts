@@ -131,7 +131,11 @@ export function composeCollection(
     }
   }
 
+  // Tag resolvers may promote items to keys or reject commented values.
+  const { inTaggedCollection } = ctx
+  ctx.inTaggedCollection = true
   const coll = resolveCollection(CN, ctx, token, onError, tagName, tag)
+  ctx.inTaggedCollection = inTaggedCollection
 
   const res =
     tag.resolve?.(
