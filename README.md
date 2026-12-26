@@ -34,6 +34,8 @@ Removed:
 
 Fixed when writing:
 
+- With `simpleKeys`, a scalar key without a value can carry an entry comment.
+
 - Strings that start with a space or an empty line keep their spaces at the document root and with any `indent`.
 - Folded block scalars keep their line breaks around more-indented and whitespace-only lines.
 - Strings made of only spaces, and strings with a byte order mark, are quoted where they would be lost.
@@ -56,6 +58,10 @@ Fixed when writing:
 - Comments no longer get a `#` or spaces inserted after a Unicode line or paragraph separator.
 
 Fixed when reading:
+
+- In a flow map or sequence, a comment on the same line after a comma belongs to the preceding item, even after the
+  last item or for a bare `#`. The next comment starts after the full CRLF. Collection keys and collections handled by
+  tag resolvers (such as `!!set`, `!!omap` and `!!pairs`) keep the placement of `yaml` 2.9.1.
 
 - A flow collection is accepted as a block map key after an empty line or a comment.
 - YAML 1.1 timestamps accept offsets below an hour, like `+00:15`, and years below 100.
