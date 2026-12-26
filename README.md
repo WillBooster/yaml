@@ -73,6 +73,9 @@ Fixed when writing:
 
 Fixed when reading:
 
+- Literal and folded blocks keep spaces beyond an explicit indentation indicator. Four spaces on a line under
+  `gap: |2-` or `gap: >2-` yield two spaces. A final padding line without a line break stays unterminated with clip or keep.
+
 - A flow collection is accepted as a block map key after an empty line or a comment.
 - YAML 1.1 timestamps accept offsets below an hour, like `+00:15`, and years below 100.
 - In YAML 1.1, `1e3`, `1.5e3`, `.`, and `08` are strings, as a float needs a `.` and a signed exponent, and no decimal

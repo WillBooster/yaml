@@ -630,6 +630,7 @@ export class Lexer {
       else {
         this.indentNext =
           this.blockScalarIndent + (this.indentNext === 0 ? 1 : this.indentNext)
+        indent = this.indentNext
       }
       let cs: number
       do {

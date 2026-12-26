@@ -21,10 +21,13 @@ export function resolveBlockScalar(
   const type = header.mode === '>' ? Scalar.BLOCK_FOLDED : Scalar.BLOCK_LITERAL
   const lines = scalar.source ? splitLines(scalar.source) : []
 
+  let trimIndent = scalar.indent + header.indent
+
   // determine the end of content & start of chomping
   let chompStart = lines.length
   for (let i = lines.length - 1; i >= 0; --i) {
-    const content = lines[i][1]
+    const [indent, content] = lines[i]
+    if (header.indent && indent.length > trimIndent) break
     if (content === '' || content === '\r') chompStart = i
     else break
   }
@@ -40,13 +43,15 @@ export function resolveBlockScalar(
     return { value, type, comment: header.comment, range: [start, end, end] }
   }
 
-  // find the indentation level to trim from start
-  let trimIndent = scalar.indent + header.indent
   let offset = scalar.offset + header.length
   let contentStart = 0
   for (let i = 0; i < chompStart; ++i) {
     const [indent, content] = lines[i]
     if (content === '' || content === '\r') {
+      if (header.indent && indent.length > trimIndent) {
+        contentStart = i
+        break
+      }
       if (header.indent === 0 && indent.length > trimIndent)
         trimIndent = indent.length
     } else {
@@ -116,7 +121,10 @@ export function resolveBlockScalar(
     }
   }
 
-  switch (header.chomp) {
+  // An unterminated padding line has no final break to clip or keep.
+  const unterminatedPadding =
+    header.indent && chompStart === lines.length && !lines[chompStart - 1][1]
+  switch (unterminatedPadding ? '-' : header.chomp) {
     case '-':
       break
     case '+':

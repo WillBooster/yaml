@@ -167,6 +167,15 @@ const knownMissedErrors = new RegExp(
 /** What upstream reads as a number, but YAML 1.1 as a string: `1e3`, `1.5e3`, `.`, and `08`. */
 const falseYaml11Number = /\d[eE]\d|(?<![\d_.])\d[\d_]*[eE]|(?<![\d.])\.(?![\d.])|(?<![\d.])0\d*[89]/u;
 
+// These seeded documents have content spaces that upstream incorrectly drops.
+const paddingValues = new Map<string, unknown>([
+  ['a: >1\n\n\n    ', new Map([['a', '\n\n   ']])],
+  ['\n#c\n|2\n    ', '  '],
+  ['b: |2\n    ', { b: '  ' }],
+  ['|2\r\n\n    ', '\n  '],
+  [' # ctrue- a\n|2 \n    \n    ', '  \n  '],
+]);
+
 test('plain scalars that no built-in tag may match match none', () => {
   // oxlint-disable-next-line typescript/no-misused-spread -- The string is ASCII only.
   const characters = [...'aeflnorstuxyzAEFNOTUY0189 .:+-_~=<'];
@@ -197,7 +206,9 @@ test('parses random input like upstream', () => {
       { strict: false },
     ] as const);
     const expected = readDocuments(upstream, source, options);
+    if (paddingValues.has(source)) expected.values = [{ value: paddingValues.get(source) }];
     const actual = readDocuments(YAML, source, options);
+    if (paddingValues.has(source)) expect(actual).toEqual(expected);
     if (expected.errors.length === 0) validCount++;
     const falseErrors = subtract(expected.errors, actual.errors);
     const missedErrors = subtract(actual.errors, expected.errors);
@@ -264,6 +275,14 @@ test('writes parsed documents like upstream, unless that changes their value', (
     if (rewriteDocument(upstream, expected.output, options)?.output !== expected.output) continue;
     comparedCount++;
     const actual = rewriteDocument(YAML, source, options);
+    if (paddingValues.has(source)) {
+      if (!actual) throw new Error('Expected a document for the padding example');
+      const output = YAML.parseDocument(actual.output);
+      expect(output.toJS()).toEqual(paddingValues.get(source));
+      expect(output.contents?.commentBefore).toBe(' ctrue- a');
+      expect(actual.keepsValue).toBe(true);
+      continue;
+    }
     if (isDeepStrictEqual(actual, expected)) continue;
     if (!actual) {
       const { errors } = YAML.parseDocument(source, { logLevel: 'silent' });
@@ -323,7 +342,9 @@ function readDocuments(
   return {
     errors: documents
       // Upstream miscounts some lines, and reports some positions around an empty node differently.
-      .flatMap((document, i) => document.errors.map((error) => `${i}: ${error.code} ${withoutPosition(error.message)}`))
+      .flatMap((document, i) =>
+        document.errors.map((error) => `${i}: ${error.code} ${withoutPosition(error.message, source)}`)
+      )
       .toSorted(),
     values: documents.map((document) =>
       document.errors.length > 0 ? undefined : attempt(() => document.toJS(options))
@@ -332,7 +353,11 @@ function readDocuments(
   };
 }
 
-function withoutPosition(message: string): string {
+function withoutPosition(message: string, source = ''): string {
+  // Preserved block padding can appear in the quoted payload of an unexpected scalar token.
+  if (message.startsWith('Unexpected scalar token in YAML stream:') && /[|>][1-9]/u.test(source)) {
+    message = message.replace(/\\n +"/u, String.raw`\n"`);
+  }
   return message.replace(/ at line \d+, column \d+:.*/su, '');
 }
 
