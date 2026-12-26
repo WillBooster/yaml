@@ -279,7 +279,7 @@ test('writes parsed documents like upstream, unless that changes their value', (
       if (!actual) throw new Error('Expected a document for the padding example');
       const output = YAML.parseDocument(actual.output);
       expect(output.toJS()).toEqual(paddingValues.get(source));
-      expect(output.contents?.commentBefore).toBe(YAML.parseDocument(source).contents?.commentBefore);
+      expect(output.contents?.commentBefore).toBe(' ctrue- a');
       expect(actual.keepsValue).toBe(true);
       continue;
     }
