@@ -2,8 +2,10 @@ import { type ErrorCode, prettifyError, YAMLParseError } from './errors.ts'
 import { setObjectValue } from './nodes/addPairToJSMap.ts'
 import { type AliasResolveCache, getAliasResolveCache } from './nodes/aliasResolveCache.ts'
 import { isAlias, isMap, isNode, isScalar, isSeq } from './nodes/identity.ts'
+import type { Scalar } from './nodes/Scalar.ts'
 import { LineCounter } from './parse/line-counter.ts'
 import { parseDocument } from './public-api.ts'
+import { floatNaN } from './schema/core/float.ts'
 import { schema } from './schema/core/schema.ts'
 import type { ScalarTag } from './schema/types.ts'
 
@@ -77,13 +79,20 @@ function resolve(input: unknown, ctx: TreeContext) {
   return target
 }
 
+function scalarValue(node: Scalar) {
+  const { value, source } = node
+  if (typeof value !== 'number' || Number.isFinite(value) || !source || floatNaN.test?.test(source)) return value
+  if (node.tag) throw failure(node, 'TAG_RESOLVE_FAILED', 'Numeric scalar is out of range')
+  return source
+}
+
 function convert(input: unknown, ctx: TreeContext): unknown {
   if (--ctx.remaining < 0) {
     throw failure(input, 'RESOURCE_EXHAUSTION', 'Excessive tree expansion')
   }
   const node = resolve(input, ctx)
   if (node === null) return null
-  if (isScalar(node)) return node.value
+  if (isScalar(node)) return scalarValue(node)
   if (!isMap(node) && !isSeq(node)) throw failure(input, 'IMPOSSIBLE', 'Unexpected node')
   ctx.active.add(node)
   const value = isSeq(node)
@@ -101,7 +110,7 @@ function convertMap(
   for (const { key, value } of items) {
     const scalar = resolve(key, ctx)
     if (!isScalar(scalar)) throw failure(key, 'NON_STRING_KEY', 'Expected a scalar key')
-    const name = String(scalar.value)
+    const name = String(scalarValue(scalar))
     if (Object.prototype.hasOwnProperty.call(result, name)) {
       throw failure(key, 'DUPLICATE_KEY', `Duplicate property name: ${name}`)
     }

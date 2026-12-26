@@ -47,3 +47,12 @@ test('counts each expanded value against the larger of the two node limits', () 
   expect(() => parseStringKeyedTree(over)).toThrow(expect.objectContaining({ code: 'RESOURCE_EXHAUSTION' }));
   expect(parseStringKeyedTree(over + '#'.repeat(6300))).toHaveLength(124);
 });
+
+test('keeps overflowing names distinct from YAML infinities and checks duplicates after resolving aliases', () => {
+  expect(parseStringKeyedTree('id: &id 12e345\ncolors: {*id : lime, .inf: white, 9e0420: blue}')).toEqual({
+    id: '12e345',
+    colors: { '12e345': 'lime', Infinity: 'white', '9e0420': 'blue' },
+  });
+  expect(() => parseStringKeyedTree('12e345: X\n"12e345": Y')).toThrow(/Duplicate property/);
+  expect(() => parseStringKeyedTree('!!float 12e345: X')).toThrow(/out of range/);
+});

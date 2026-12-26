@@ -31,7 +31,9 @@ no `eval`, and runs in Node.js, Bun, browsers, and Cloudflare Workers. Its types
 Use `parseStringKeyedTree(source)` for a single document of scalar values, arrays and objects.
 It uses the core schema even with a YAML 1.1 directive, keeps `<<` as a literal key and rejects parser diagnostics.
 It accepts explicit whole-number floats and binary or signed radix integers. For example, `!!int 0b10` is 2,
-while untagged `0b10` stays a string. Each resolved scalar key becomes its JavaScript string name.
+while untagged `0b10` stays a string. When a number overflows, the reader keeps its original text
+unless an explicit numeric tag requires a number, in which case it throws. YAML infinities such as `.inf`
+and `-.inf` still resolve to numbers. Each resolved scalar key becomes its JavaScript string name.
 A collection key or two keys with the same name, such as `01` and `"1"`, cause an error.
 
 Aliases expand to independent copies. Circular or unresolved references fail. The expanded tree is limited to
