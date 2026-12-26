@@ -33,7 +33,7 @@ It uses the core schema even with a YAML 1.1 directive, keeps `<<` as a literal 
 It accepts explicit whole-number floats and binary or signed radix integers. For example, `!!int 0b10` is 2,
 while untagged `0b10` stays a string. By default, overflowing numbers resolve to infinity.
 
-Use `parseStringKeyedTree(source, { preserveOverflow: true })` to keep the original text of overflowing
+Use `parseStringKeyedTreePreservingOverflow(source)` to keep the original text of overflowing
 numbers such as `12e345`. With this option an explicit numeric tag on an overflowing value causes an error.
 YAML infinities such as `.inf` and `-.inf` still resolve to numbers. Each resolved scalar key becomes its
 JavaScript string name.

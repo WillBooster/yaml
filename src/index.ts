@@ -37,7 +37,7 @@ export { Lexer } from './parse/lexer.ts'
 export { LineCounter } from './parse/line-counter.ts'
 export { Parser } from './parse/parser.ts'
 
-export { parseStringKeyedTree } from './stringKeyedTree.ts'
+export { parseStringKeyedTree, parseStringKeyedTreePreservingOverflow } from './stringKeyedTree.ts'
 export type { EmptyStream } from './public-api.ts'
 export {
   parse,

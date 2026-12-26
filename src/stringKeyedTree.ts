@@ -28,16 +28,18 @@ const numbers = [
   explicitNumberTag('int', /^[-+]?0(?:b[01]+|o[0-7]+|x[\da-fA-F]+)$/)
 ]
 
-interface TreeOptions {
-  /** Preserve overflowing implicit numbers as text and reject explicitly tagged overflow. */
-  preserveOverflow?: boolean
-}
-
 /** Parse one document into a bounded tree of core scalar values, arrays and
  * objects. Reject parser diagnostics, complex keys and duplicate property names. */
-export function parseStringKeyedTree(source: string): unknown
-export function parseStringKeyedTree(source: string, options?: TreeOptions): unknown
-export function parseStringKeyedTree(source: string, options: TreeOptions | undefined = undefined): unknown {
+export function parseStringKeyedTree(source: string): unknown {
+  return parseTree(source, node => node.value)
+}
+
+/** Like parseStringKeyedTree, preserving implicit overflow as text and rejecting explicit numeric overflow. */
+export function parseStringKeyedTreePreservingOverflow(source: string): unknown {
+  return parseTree(source, overflowSafeValue)
+}
+
+function parseTree(source: string, scalarValue: TreeContext['scalarValue']): unknown {
   const lineCounter = new LineCounter()
   const doc = parseDocument(source, {
     lineCounter,
@@ -52,7 +54,7 @@ export function parseStringKeyedTree(source: string, options: TreeOptions | unde
   try {
     const { targets } = getAliasResolveCache(doc)
     return convert(doc.contents, {
-      scalarValue: options?.preserveOverflow === true ? overflowSafeValue : node => node.value,
+      scalarValue,
       targets,
       active: new Set(),
       remaining: Math.max(100_000, 16 * source.length)
