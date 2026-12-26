@@ -21,13 +21,13 @@ export function resolveBlockScalar(
   const type = header.mode === '>' ? Scalar.BLOCK_FOLDED : Scalar.BLOCK_LITERAL
   const lines = scalar.source ? splitLines(scalar.source) : []
 
-  // determine the end of content & start of chomping
-  let chompStart = lines.length
-  for (let i = lines.length - 1; i >= 0; --i) {
-    const content = lines[i][1]
-    if (content === '' || content === '\r') chompStart = i
-    else break
-  }
+  const bounds = contentBounds(lines, {
+    base: scalar.indent,
+    indicator: header.indent,
+    offset: start + header.length,
+    atRoot: ctx.atRoot
+  }, onError)
+  const { chompStart } = bounds
 
   // shortcut for empty contents
   if (chompStart === 0) {
@@ -40,37 +40,76 @@ export function resolveBlockScalar(
     return { value, type, comment: header.comment, range: [start, end, end] }
   }
 
-  // find the indentation level to trim from start
-  let trimIndent = scalar.indent + header.indent
-  let offset = scalar.offset + header.length
+  let value = readBlockContent(
+    lines, { ...bounds, type, explicit: !!header.indent }, onError
+  )
+
+  switch (header.chomp) {
+    case '-':
+      break
+    case '+':
+      value += '\n'.repeat(lines.length - chompStart)
+      if (value[value.length - 1] !== '\n') value += '\n'
+      break
+    default:
+      value += '\n'
+  }
+
+  const end = start + header.length + scalar.source.length
+  return { value, type, comment: header.comment, range: [start, end, end] }
+}
+
+// code-gauge-allow functionCognitiveComplexity -- Explicit and inferred indentation share a scan for the first content line.
+function contentBounds(
+  lines: [string, string][],
+  { base, indicator, offset, atRoot }: { base: number; indicator: number; offset: number; atRoot: boolean },
+  onError: ComposeErrorHandler
+) {
+  let trimIndent = base + indicator
   let contentStart = 0
-  for (let i = 0; i < chompStart; ++i) {
-    const [indent, content] = lines[i]
-    if (content === '' || content === '\r') {
-      if (header.indent === 0 && indent.length > trimIndent)
-        trimIndent = indent.length
-    } else {
+  while (contentStart < lines.length) {
+    const [indent, content] = lines[contentStart]
+    if (content !== '' && content !== '\r') {
       if (indent.length < trimIndent) {
         const message =
           'Block scalars with more-indented leading empty lines must use an explicit indentation indicator'
         onError(offset + indent.length, 'MISSING_CHAR', message)
       }
-      if (header.indent === 0) trimIndent = indent.length
-      contentStart = i
-      if (trimIndent === 0 && !ctx.atRoot) {
-        const message = 'Block scalar values in collections must be indented'
-        onError(offset, 'BAD_INDENT', message)
+      if (!indicator) trimIndent = indent.length
+      if (trimIndent === 0 && !atRoot) {
+        onError(offset, 'BAD_INDENT', 'Block scalar values in collections must be indented')
       }
       break
     }
+    if (indicator && indent.length > trimIndent) break
+    if (!indicator) trimIndent = Math.max(trimIndent, indent.length)
     offset += indent.length + content.length + 1
+    ++contentStart
   }
 
-  // include trailing more-indented empty lines in content
-  for (let i = lines.length - 1; i >= chompStart; --i) {
-    if (lines[i][0].length > trimIndent) chompStart = i + 1
-  }
+  const chompStart = contentEnd(lines, trimIndent)
+  return { trimIndent, contentStart, chompStart, offset }
+}
 
+function contentEnd(lines: [string, string][], trimIndent: number) {
+  let chompStart = lines.length
+  while (chompStart > 0) {
+    const [indent, content] = lines[chompStart - 1]
+    if (indent.length > trimIndent || (content !== '' && content !== '\r')) break
+    --chompStart
+  }
+  return chompStart
+}
+
+// code-gauge-allow functionCognitiveComplexity -- Folding carries the separator across blank and more-indented lines.
+// code-gauge-allow functionNcss -- Offsets and folding both advance once per content line.
+function readBlockContent(
+  lines: [string, string][],
+  bounds: ReturnType<typeof contentBounds> & { type: string; explicit: boolean },
+  onError: ComposeErrorHandler
+) {
+  const { trimIndent, contentStart, chompStart, type, explicit } = bounds
+  let offset = bounds.offset
   let value = ''
   let sep = ''
   let prevMoreIndented = false
@@ -87,7 +126,7 @@ export function resolveBlockScalar(
 
     /* istanbul ignore if already caught in lexer */
     if (content && indent.length < trimIndent) {
-      const src = header.indent
+      const src = explicit
         ? 'explicit indentation indicator'
         : 'first line'
       const message = `Block scalar lines must not be less indented than their ${src}`
@@ -116,22 +155,11 @@ export function resolveBlockScalar(
     }
   }
 
-  switch (header.chomp) {
-    case '-':
-      break
-    case '+':
-      for (let i = chompStart; i < lines.length; ++i)
-        value += '\n' + lines[i][0].slice(trimIndent)
-      if (value[value.length - 1] !== '\n') value += '\n'
-      break
-    default:
-      value += '\n'
-  }
-
-  const end = start + header.length + scalar.source.length
-  return { value, type, comment: header.comment, range: [start, end, end] }
+  return value
 }
 
+// code-gauge-allow functionCognitiveComplexity -- Header tokens share indicator order and comment spacing checks.
+// code-gauge-allow functionNcss -- Keep the offset calculation alongside the tokens responsible for diagnostics.
 function parseBlockScalarHeader(
   { offset, props }: BlockScalar,
   strict: boolean,

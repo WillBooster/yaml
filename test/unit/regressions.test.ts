@@ -1691,3 +1691,22 @@ test.each([
   const tokens = [...new YAML.Parser().parse(`${start.repeat(50_000)}a${end}`)];
   expect(tokens.length).toBeGreaterThan(0);
 });
+
+test.each(['|', '>'])('keeps spaces beyond the explicit indentation in %s blocks', (style) => {
+  const source = [
+    `strip: ${style}2-\n    \n`,
+    `clip: ${style}2\n    \n`,
+    `keep: ${style}+2\n    \n\n`,
+    `empty: ${style}2-\n  \n`,
+    `multiple: ${style}2-\n    text\n   \n    \n`,
+  ]
+    .join('')
+    .replaceAll('\n', '\r\n');
+  expect(YAML.parse(source)).toEqual({
+    strip: '  ',
+    clip: '  \n',
+    keep: '  \n\n',
+    empty: '',
+    multiple: '  text\n \n  ',
+  });
+});
