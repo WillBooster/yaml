@@ -20,7 +20,7 @@ export function stringifyPair(
   } = ctx
   let keyComment = (isNode(key) && key.comment) || null
   if (simpleKeys) {
-    if (keyComment) {
+    if (keyComment && value != null) {
       throw new Error('With simple keys, key nodes cannot have comments')
     }
     if (isCollection(key) || (!isNode(key) && typeof key === 'object')) {

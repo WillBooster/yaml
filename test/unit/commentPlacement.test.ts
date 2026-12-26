@@ -65,3 +65,12 @@ test.each([
 ])('a sequence promoted to a key keeps its name in %j', (source, name) => {
   expect(YAML.parse(source, { logLevel: 'silent' })).toHaveProperty(['0', name]);
 });
+
+test.each(['{a, # last\n}', '{a, #\n b}'])('simple keys allow an entry comment in %j', (source) => {
+  const doc = YAML.parseDocument(source);
+  for (const collectionStyle of ['flow', 'block'] as const) {
+    const text = doc.toString({ simpleKeys: true, collectionStyle });
+    expect(text).toContain('#');
+    expect(YAML.parse(text)).toEqual(doc.toJS());
+  }
+});
