@@ -6,6 +6,7 @@ import type { ParseOptions } from '../options.ts'
 import type { FlowScalar, SourceToken, Token } from '../parse/cst.ts'
 import type { Schema } from '../schema/Schema.ts'
 import { composeCollection } from './compose-collection.ts'
+import { moveComment, splitComment } from './compose-doc.ts'
 import { composeScalar } from './compose-scalar.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveEnd } from './resolve-end.ts'
@@ -44,7 +45,8 @@ export function composeNode(
   ctx: ComposeContext,
   token: Token,
   props: Props,
-  onError: ComposeErrorHandler
+  onError: ComposeErrorHandler,
+  start?: SourceToken[]
 ) {
   const atKey = ctx.atKey
   const { spaceBefore, comment, anchor, tag } = props
@@ -101,10 +103,18 @@ export function composeNode(
     const msg = 'With stringKeys, all keys must be strings'
     onError(tag ?? token, 'NON_STRING_KEY', msg)
   }
-  if (spaceBefore) node.spaceBefore = true
-  if (comment) {
-    if (token.type === 'scalar' && token.source === '') node.comment = comment
-    else node.commentBefore = comment
+  const parts =
+    start && tag && comment && !ctx.inKey && node.tag === 'tag:yaml.org,2002:set'
+      ? splitComment(start)
+      : undefined
+  if (parts && moveComment(node, parts)) {
+    if (parts[0].spaceBefore) node.spaceBefore = true
+  } else {
+    if (spaceBefore) node.spaceBefore = true
+    if (comment) {
+      if (token.type === 'scalar' && token.source === '') node.comment = comment
+      else node.commentBefore = comment
+    }
   }
   // @ts-expect-error Type checking misses meaning of isSrcToken
   if (ctx.options.keepSourceTokens && isSrcToken) node.srcToken = token

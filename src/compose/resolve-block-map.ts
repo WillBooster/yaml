@@ -3,7 +3,6 @@ import { Pair } from '../nodes/Pair.ts'
 import { YAMLMap } from '../nodes/YAMLMap.ts'
 import type { BlockMap } from '../parse/cst.ts'
 import type { CollectionTag } from '../schema/types.ts'
-import { moveSetComment } from './compose-doc.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
@@ -133,9 +132,8 @@ export function resolveBlockMap(
       }
       // value value
       const valueNode = value
-        ? composeNode(ctx, value, valueProps, onError)
+        ? composeNode(ctx, value, valueProps, onError, sep)
         : composeEmptyNode(ctx, offset, sep, null, valueProps, onError)
-      if (valueProps.tag && sep && !ctx.inKey) moveSetComment(valueNode, sep)
       if (ctx.schema.compat) flowIndentCheck(bm.indent, value, onError)
       offset = valueNode.range[2]
       const pair = new Pair(keyNode, valueNode)

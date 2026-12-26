@@ -84,15 +84,8 @@ export function composeDoc<
   return doc
 }
 
-export function moveSetComment(node: ParsedNode, start: SourceToken[]) {
-  if (node.tag === 'tag:yaml.org,2002:set' && node.commentBefore) {
-    const parts = splitComment(start)
-    if (parts) moveComment(node, parts)
-  }
-}
-
 /** Split at the line after that of the last tag or anchor, if comments follow */
-function splitComment(start: SourceToken[]) {
+export function splitComment(start: SourceToken[]) {
   let split = -1
   for (let i = 0; i < start.length; ++i) {
     const { type } = start[i]
@@ -110,7 +103,7 @@ function splitComment(start: SourceToken[]) {
  *
  * @returns `false` if there is no such item
  */
-function moveComment(
+export function moveComment(
   contents: ParsedNode,
   [before, after]: ReturnType<typeof resolveSplitComments>
 ) {

@@ -1,14 +1,12 @@
 import { YAMLSeq } from '../nodes/YAMLSeq.ts'
 import type { BlockSequence } from '../parse/cst.ts'
 import type { CollectionTag } from '../schema/types.ts'
-import { moveSetComment } from './compose-doc.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
 
 // code-gauge-allow functionCognitiveComplexity -- Keep upstream sequence validation and composition together.
-// code-gauge-allow functionNcss -- Keep the upstream item loop intact.
 export function resolveBlockSeq(
   { composeNode, composeEmptyNode }: ComposeNode,
   ctx: ComposeContext,
@@ -50,9 +48,8 @@ export function resolveBlockSeq(
       }
     }
     const node = value
-      ? composeNode(ctx, value, props, onError)
+      ? composeNode(ctx, value, props, onError, start)
       : composeEmptyNode(ctx, props.end, start, null, props, onError)
-    if (props.tag && !ctx.inKey) moveSetComment(node, start)
     if (ctx.schema.compat) flowIndentCheck(bs.indent, value, onError)
     offset = node.range[2]
     seq.items.push(node)

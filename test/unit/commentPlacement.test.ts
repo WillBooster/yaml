@@ -127,3 +127,12 @@ test.each(['1', '[1]'])('the comment on %j stays distinct from the trailing comm
   expect(reopened.contents?.comment).toBe(' last');
   expect(reopened.toString()).toBe(text);
 });
+
+test.each(['!!set', '&s !!set'])('blank lines around %s belong to their own side of the tag', (tag) => {
+  for (const before of [' ', '\n\n  ']) {
+    const doc = YAML.parseDocument(`outer:${before}${tag}\n\n  # a\n  a: null\n  b: null\n`);
+    const set = doc.get('outer', true) as YAML.YAMLMap<YAML.Scalar>;
+    expect(!!set.spaceBefore).toBe(before.includes('\n'));
+    expect(set.items[0]?.key.spaceBefore).toBe(true);
+  }
+});
