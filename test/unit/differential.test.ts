@@ -167,6 +167,9 @@ const knownMissedErrors = new RegExp(
 /** What upstream reads as a number, but YAML 1.1 as a string: `1e3`, `1.5e3`, `.`, and `08`. */
 const falseYaml11Number = /\d[eE]\d|(?<![\d_.])\d[\d_]*[eE]|(?<![\d.])\.(?![\d.])|(?<![\d.])0\d*[89]/u;
 
+// Upstream drops lines containing only spaces even when the indicator leaves content spaces.
+const explicitPadding = /(?:^|\n)(?:[a-z]: )?[|>][1-9] *\r?\n[ \r\n]*$/u;
+
 test('plain scalars that no built-in tag may match match none', () => {
   // oxlint-disable-next-line typescript/no-misused-spread -- The string is ASCII only.
   const characters = [...'aeflnorstuxyzAEFNOTUY0189 .:+-_~=<'];
@@ -215,6 +218,7 @@ test('parses random input like upstream', () => {
     if (falseErrors.length > 0 || missedErrors.length > 0) continue;
     if (!isDeepStrictEqual(actual.values, expected.values)) {
       if (falseYaml11Number.test(source) && (options.version === '1.1' || source.includes('%YAML 1.1'))) continue;
+      if (explicitPadding.test(source)) continue;
       // The string for a collection as an object key includes its comments, which may belong to another node.
       collectionKeyCount++;
       const mapOptions = { ...options, mapAsMap: true };
@@ -270,6 +274,10 @@ test('writes parsed documents like upstream, unless that changes their value', (
       const messages = errors.map((error) => `${error.code} ${error.message}`);
       expect(messages).not.toEqual([]);
       expect(messages.filter((message) => !knownMissedErrors.test(message))).toEqual([]);
+      continue;
+    }
+    if (explicitPadding.test(source)) {
+      expect(actual.keepsValue).toBe(true);
       continue;
     }
     // Upstream loses the empty lines around some empty nodes, and adds some to an empty document.
@@ -333,6 +341,10 @@ function readDocuments(
 }
 
 function withoutPosition(message: string): string {
+  // Preserved block padding can appear in the quoted payload of an unexpected scalar token.
+  if (message.startsWith('Unexpected scalar token in YAML stream:')) {
+    message = message.replace(/\\n +"/u, String.raw`\n"`);
+  }
   return message.replace(/ at line \d+, column \d+:.*/su, '');
 }
 
