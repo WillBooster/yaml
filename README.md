@@ -60,7 +60,8 @@ Fixed when writing:
 Fixed when reading:
 
 - In a flow map or sequence, a comment on the same line after a comma belongs to the preceding item, even after the
-  last item or for a bare `#`. The next comment starts after the full CRLF. Collection keys and collections handled by
+  last item or for a bare `#`. If the last item already has a comment, the trailing comma comment stays on the collection.
+  The next comment starts after the full CRLF. Collection keys and collections handled by
   tag resolvers (such as `!!set`, `!!omap` and `!!pairs`) keep the placement of `yaml` 2.9.1.
 
 - A flow collection is accepted as a block map key after an empty line or a comment.

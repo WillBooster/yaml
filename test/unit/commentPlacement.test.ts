@@ -118,3 +118,12 @@ test.each([
   expect(doc.toString(options)).not.toContain('# a only');
   if (source.includes('# tag')) expect(doc.toString(options)).toContain('# tag');
 });
+
+test.each(['1', '[1]'])('the comment on %j stays distinct from the trailing comma comment', (value) => {
+  const doc = YAML.parseDocument(`{a: ${value} # first\n , # last\n}`);
+  const text = doc.toString();
+  const reopened = YAML.parseDocument(text);
+  expect(reopened.get('a', true)).toMatchObject({ comment: ' first' });
+  expect(reopened.contents?.comment).toBe(' last');
+  expect(reopened.toString()).toBe(text);
+});

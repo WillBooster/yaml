@@ -55,8 +55,8 @@ export function resolveFlowCollection(
     const extendEmptyKey =
       props.comment &&
       coll.items.length &&
-      (!trailing || (!preserve && start.find(t => t.type !== 'space')?.type === 'comma')) &&
-      attachInlineComment(coll, start, props, preserve)
+      (!trailing || !preserve) &&
+      attachInlineComment(coll, start, props, preserve, trailing)
     if (!props.found) {
       if (trailing) {
         if (i === 0 && props.comma)
@@ -230,14 +230,18 @@ function attachInlineComment(
   coll: YAMLMap.Parsed | YAMLSeq.Parsed,
   start: SourceToken[],
   props: { comment: string },
-  preserve: boolean
+  preserve: boolean,
+  trailing: boolean
 ) {
+  if (trailing && start.find(t => t.type !== 'space')?.type !== 'comma')
+    return false
   const token = start.find(t => t.type !== 'comma' && t.type !== 'space')
   if (token?.type !== 'comment') return false
   const inline = token.source.substring(1) || (preserve ? '' : ' ')
   if (!inline) return false
   const last = coll.items[coll.items.length - 1]
   const prev = isPair(last) ? last.value ?? last.key : last
+  if (trailing && prev.comment) return false
   prev.comment = prev.comment ? prev.comment + '\n' + inline : inline
   // yaml 2.x keeps a bare hash and skips just one separator character
   // after a named comment when computing the next empty key's range.

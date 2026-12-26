@@ -8,6 +8,7 @@ import { resolveProps } from './resolve-props.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
 
 // code-gauge-allow functionCognitiveComplexity -- Keep upstream sequence validation and composition together.
+// code-gauge-allow functionNcss -- Keep the upstream item loop intact.
 export function resolveBlockSeq(
   { composeNode, composeEmptyNode }: ComposeNode,
   ctx: ComposeContext,
