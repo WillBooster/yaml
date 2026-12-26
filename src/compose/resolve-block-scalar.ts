@@ -121,7 +121,10 @@ export function resolveBlockScalar(
     }
   }
 
-  switch (header.chomp) {
+  // An unterminated padding line has no final break to clip or keep.
+  const unterminatedPadding =
+    header.indent && chompStart === lines.length && !lines[chompStart - 1][1]
+  switch (unterminatedPadding ? '-' : header.chomp) {
     case '-':
       break
     case '+':

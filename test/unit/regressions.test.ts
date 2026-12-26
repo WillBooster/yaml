@@ -1710,3 +1710,9 @@ test.each(['|', '>'])('keeps spaces beyond the explicit indentation in %s blocks
     multiple: '  text\n \n  ',
   });
 });
+
+test.each(['|2', '|2+', '>2', '>2+'])('%s preserves only line breaks present after padding', (header) => {
+  const source = 'gap: ' + header + '\n    ';
+  expect(YAML.parse(source)).toEqual({ gap: '  ' });
+  expect(YAML.parse(source + '\r\n')).toEqual({ gap: '  \n' });
+});
