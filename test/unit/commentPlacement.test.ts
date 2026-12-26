@@ -74,3 +74,11 @@ test.each(['{a, # last\n}', '{a, #\n b}'])('simple keys allow an entry comment i
     expect(YAML.parse(text)).toEqual(doc.toJS());
   }
 });
+
+test.each(['?', '? &empty'])('a blank line after %s stays out of the leading comment', (indicator) => {
+  for (const blank of ['', '\n']) {
+    const start = `a: 1\n${blank}# before\n`;
+    const doc = YAML.parseDocument(`${start}${indicator}\n\n  # after\n:\n  b\n`);
+    expect(doc.toString().startsWith(start)).toBe(true);
+  }
+});

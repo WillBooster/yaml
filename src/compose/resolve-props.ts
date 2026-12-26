@@ -103,7 +103,11 @@ export function resolveProps(
       case 'newline':
         if (atNewline) {
           if (comment) comment += token.source
-          else if (!(found && indicator === 'seq-item-ind') && !atExplicitKey)
+          else if (
+            !commentBefore &&
+            !(found && indicator === 'seq-item-ind') &&
+            !atExplicitKey
+          )
             spaceBefore = true
         } else commentSep += token.source
         atNewline = true
