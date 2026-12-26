@@ -28,9 +28,16 @@ const numbers = [
   explicitNumberTag('int', /^[-+]?0(?:b[01]+|o[0-7]+|x[\da-fA-F]+)$/)
 ]
 
+interface TreeOptions {
+  /** Preserve overflowing implicit numbers as text and reject explicitly tagged overflow. */
+  preserveOverflow?: boolean
+}
+
 /** Parse one document into a bounded tree of core scalar values, arrays and
  * objects. Reject parser diagnostics, complex keys and duplicate property names. */
-export function parseStringKeyedTree(source: string): unknown {
+export function parseStringKeyedTree(source: string, options: TreeOptions): unknown
+export function parseStringKeyedTree(source: string): unknown
+export function parseStringKeyedTree(source: string, options: TreeOptions = {}): unknown {
   const lineCounter = new LineCounter()
   const doc = parseDocument(source, {
     lineCounter,
@@ -45,6 +52,7 @@ export function parseStringKeyedTree(source: string): unknown {
   try {
     const { targets } = getAliasResolveCache(doc)
     return convert(doc.contents, {
+      scalarValue: options.preserveOverflow ? overflowSafeValue : node => node.value,
       targets,
       active: new Set(),
       remaining: Math.max(100_000, 16 * source.length)
@@ -59,6 +67,7 @@ export function parseStringKeyedTree(source: string): unknown {
 }
 
 interface TreeContext {
+  scalarValue: (node: Scalar) => unknown
   targets: AliasResolveCache['targets']
   active: Set<object>
   remaining: number
@@ -79,7 +88,7 @@ function resolve(input: unknown, ctx: TreeContext) {
   return target
 }
 
-function scalarValue(node: Scalar) {
+function overflowSafeValue(node: Scalar) {
   const { value, source } = node
   if (typeof value !== 'number' || Number.isFinite(value) || !source || floatNaN.test?.test(source)) return value
   if (node.tag) throw failure(node, 'TAG_RESOLVE_FAILED', 'Numeric scalar is out of range')
@@ -92,7 +101,7 @@ function convert(input: unknown, ctx: TreeContext): unknown {
   }
   const node = resolve(input, ctx)
   if (node === null) return null
-  if (isScalar(node)) return scalarValue(node)
+  if (isScalar(node)) return ctx.scalarValue(node)
   if (!isMap(node) && !isSeq(node)) throw failure(input, 'IMPOSSIBLE', 'Unexpected node')
   ctx.active.add(node)
   const value = isSeq(node)
@@ -110,7 +119,7 @@ function convertMap(
   for (const { key, value } of items) {
     const scalar = resolve(key, ctx)
     if (!isScalar(scalar)) throw failure(key, 'NON_STRING_KEY', 'Expected a scalar key')
-    const name = String(scalarValue(scalar))
+    const name = String(ctx.scalarValue(scalar))
     if (Object.prototype.hasOwnProperty.call(result, name)) {
       throw failure(key, 'DUPLICATE_KEY', `Duplicate property name: ${name}`)
     }

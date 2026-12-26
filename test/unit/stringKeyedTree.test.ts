@@ -49,12 +49,14 @@ test('counts each expanded value against the larger of the two node limits', () 
 });
 
 test('keeps overflowing names distinct from YAML infinities and checks duplicates after resolving aliases', () => {
-  expect(parseStringKeyedTree('id: &id 12e345\ncolors: {*id : lime, .inf: white, 9e0420: blue}')).toEqual({
+  const options = { preserveOverflow: true };
+  expect(parseStringKeyedTree('12e345: !!float 12e345')).toEqual({ Infinity });
+  expect(parseStringKeyedTree('id: &id 12e345\ncolors: {*id : lime, .inf: white, 9e0420: blue}', options)).toEqual({
     id: '12e345',
     colors: { '12e345': 'lime', Infinity: 'white', '9e0420': 'blue' },
   });
-  expect(() => parseStringKeyedTree('id: &id 12e345\ncolors: {"12e345": X, *id : Y}')).toThrow(
+  expect(() => parseStringKeyedTree('id: &id 12e345\ncolors: {"12e345": X, *id : Y}', options)).toThrow(
     expect.objectContaining({ code: 'DUPLICATE_KEY' })
   );
-  expect(() => parseStringKeyedTree('!!float 12e345: X')).toThrow(/out of range/);
+  expect(() => parseStringKeyedTree('!!float 12e345: X', options)).toThrow(/out of range/);
 });
