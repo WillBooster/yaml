@@ -1,7 +1,8 @@
-import { YAMLParseError } from './errors.ts'
+import { type ErrorCode, prettifyError, YAMLParseError } from './errors.ts'
 import { setObjectValue } from './nodes/addPairToJSMap.ts'
 import { type AliasResolveCache, getAliasResolveCache } from './nodes/aliasResolveCache.ts'
-import { isAlias, isMap, isScalar, isSeq } from './nodes/identity.ts'
+import { isAlias, isMap, isNode, isScalar, isSeq } from './nodes/identity.ts'
+import { LineCounter } from './parse/line-counter.ts'
 import { parseDocument } from './public-api.ts'
 import { schema } from './schema/core/schema.ts'
 import type { ScalarTag } from './schema/types.ts'
@@ -28,7 +29,9 @@ const numbers = [
 /** Parse one document into a bounded tree of core scalar values, arrays and
  * objects. Reject parser diagnostics, complex keys and duplicate property names. */
 export function parseStringKeyedTree(source: string): unknown {
+  const lineCounter = new LineCounter()
   const doc = parseDocument(source, {
+    lineCounter,
     schema: 'core',
     merge: false,
     resolveKnownTags: false,
@@ -48,6 +51,7 @@ export function parseStringKeyedTree(source: string): unknown {
     if (error instanceof RangeError) {
       throw new YAMLParseError([0, 0], 'RESOURCE_EXHAUSTION', error.message)
     }
+    if (error instanceof YAMLParseError) prettifyError(source, lineCounter)(error)
     throw error
   }
 }
@@ -58,15 +62,29 @@ interface TreeContext {
   remaining: number
 }
 
+function failure(input: unknown, code: ErrorCode, message: string) {
+  const [start, end] = (isNode(input) && input.range) || [0, 0]
+  return new YAMLParseError([start, end], code, message)
+}
+
+function resolve(input: unknown, ctx: TreeContext) {
+  if (!isAlias(input)) return input
+  const target = ctx.targets.get(input)
+  if (!target) throw failure(input, 'BAD_ALIAS', `Unresolved alias: *${input.source}`)
+  if (ctx.active.has(target)) {
+    throw failure(input, 'BAD_ALIAS', `Circular alias: *${input.source}`)
+  }
+  return target
+}
+
 function convert(input: unknown, ctx: TreeContext): unknown {
   if (--ctx.remaining < 0) {
-    throw new YAMLParseError([0, 0], 'RESOURCE_EXHAUSTION', 'Excessive tree expansion')
+    throw failure(input, 'RESOURCE_EXHAUSTION', 'Excessive tree expansion')
   }
-  const node = isAlias(input) ? ctx.targets.get(input) : input
+  const node = resolve(input, ctx)
   if (node === null) return null
   if (isScalar(node)) return node.value
-  if (!isMap(node) && !isSeq(node)) throw new ReferenceError('Unresolved alias')
-  if (ctx.active.has(node)) throw new ReferenceError('Circular alias')
+  if (!isMap(node) && !isSeq(node)) throw failure(input, 'IMPOSSIBLE', 'Unexpected node')
   ctx.active.add(node)
   const value = isSeq(node)
     ? node.items.map(item => convert(item, ctx))
@@ -81,11 +99,11 @@ function convertMap(
 ) {
   const result: Record<string, unknown> = {}
   for (const { key, value } of items) {
-    const scalar = isAlias(key) ? ctx.targets.get(key) : key
-    if (!isScalar(scalar)) throw new TypeError('Expected a scalar key')
+    const scalar = resolve(key, ctx)
+    if (!isScalar(scalar)) throw failure(key, 'NON_STRING_KEY', 'Expected a scalar key')
     const name = String(scalar.value)
     if (Object.prototype.hasOwnProperty.call(result, name)) {
-      throw new TypeError(`Duplicate property name: ${name}`)
+      throw failure(key, 'DUPLICATE_KEY', `Duplicate property name: ${name}`)
     }
     setObjectValue(result, name, convert(value, ctx))
   }
