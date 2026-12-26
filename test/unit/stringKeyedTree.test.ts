@@ -30,11 +30,20 @@ test('uses the preceding anchor for keys and counts only the expanded subtree fo
   const input = [
     'a: &k label',
     'msg: &m OK',
-    ...Array.from({ length: 100 }, (_, i) => 'copy' + i + ': *m'),
+    ...Array.from({ length: 400 }, (_, i) => 'copy' + i + ': *m'),
     'dialog: &d {*k : *m}',
     'b: &k action',
     'next: {*k : *m}',
-    ...Array.from({ length: 100 }, (_, i) => 'page' + i + ': *d'),
+    ...Array.from({ length: 400 }, (_, i) => 'page' + i + ': *d'),
   ].join('\n');
-  expect(parseStringKeyedTree(input)).toMatchObject({ page99: { label: 'OK' }, next: { action: 'OK' } });
+  expect(parseStringKeyedTree(input)).toMatchObject({ page399: { label: 'OK' }, next: { action: 'OK' } });
+});
+
+test('counts each expanded value against the larger of the two node limits', () => {
+  // One root plus 123 rows of 813 nodes each reaches exactly 100,000.
+  const rows = '- &row [' + Array.from({ length: 812 }, () => 'x').join(',') + ']\n' + '- *row\n'.repeat(122);
+  expect(parseStringKeyedTree(rows)).toHaveLength(123);
+  const over = rows + '- x\n';
+  expect(() => parseStringKeyedTree(over)).toThrow(expect.objectContaining({ code: 'RESOURCE_EXHAUSTION' }));
+  expect(parseStringKeyedTree(over + '#'.repeat(6300))).toHaveLength(124);
 });
