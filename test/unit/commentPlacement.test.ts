@@ -83,3 +83,12 @@ test.each(['?', '? &empty'])('a blank line after %s stays out of the leading com
     expect(doc.toString().startsWith(start)).toBe(true);
   }
 });
+
+test.each(['1', '[1]'])('a commented-out line after %j stays separate from the value comment', (value) => {
+  for (const comma of ['', '  ,\n']) {
+    const doc = YAML.parseDocument(`{\n  a: ${value} # one\n  # b: 2\n${comma}}\n`);
+    expect(doc.contents?.comment).toBe(' b: 2');
+    const text = doc.toString();
+    expect(YAML.parseDocument(text).toString()).toBe(text);
+  }
+});

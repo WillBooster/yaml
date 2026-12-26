@@ -55,7 +55,7 @@ export function resolveFlowCollection(
     const extendEmptyKey =
       props.comment &&
       coll.items.length &&
-      !(trailing && preserve) &&
+      (!trailing || (!preserve && start.find(t => t.type !== 'space')?.type === 'comma')) &&
       attachInlineComment(coll, start, props, preserve)
     if (!props.found) {
       if (trailing) {
