@@ -6,7 +6,6 @@ import type { CollectionTag } from '../schema/types.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
 import type { ComposeErrorHandler } from './composer.ts'
 import { resolveProps } from './resolve-props.ts'
-import { splitEmptyNodeComment } from './split-comment.ts'
 import { containsNewline } from './util-contains-newline.ts'
 import { flowIndentCheck } from './util-flow-indent-check.ts'
 import { createMapIncludes } from './util-map-includes.ts'
@@ -35,6 +34,7 @@ export function resolveBlockMap(
     const keyProps = resolveProps(start, {
       indicator: 'explicit-key-ind',
       inKey: ctx.inKey,
+      splitEmpty: !key && !ctx.inKey,
       next: key ?? sep?.[0],
       offset,
       onError,
@@ -87,14 +87,16 @@ export function resolveBlockMap(
     ctx.atKey = true
     ctx.inKey = true
     const keyStart = keyProps.end
+    if (implicitKey && !key && keyProps.comment && !inKey) {
+      keyProps.commentBefore = keyProps.comment
+      keyProps.comment = ''
+    }
     const keyNode = key
       ? composeNode(ctx, key, keyProps, onError)
       : composeEmptyNode(ctx, keyStart, start, null, keyProps, onError)
     if (ctx.schema.compat) flowIndentCheck(bm.indent, key, onError)
     ctx.atKey = false
     ctx.inKey = inKey
-    if (!key && keyProps.comment && !inKey)
-      splitEmptyNodeComment(keyNode, start, keyProps.found)
 
     if (mapIncludes(keyNode))
       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')

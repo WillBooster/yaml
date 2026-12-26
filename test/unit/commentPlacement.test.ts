@@ -1,0 +1,41 @@
+import { expect, test } from 'vitest';
+import * as YAML from 'yaml';
+
+test.each(['\n', '\r\n'])('inline flow comments with %j line breaks stay on their items', (eol) => {
+  const source = ['[', '  a, #', '  # before b', '  b, # second', '  # before c', '  c, # last', '] # outer', ''].join(
+    eol
+  );
+  const doc = YAML.parseDocument<YAML.YAMLSeq>(source);
+  expect(doc.errors).toEqual([]);
+  expect(doc.contents?.items).toMatchObject([
+    { comment: ' ' },
+    { commentBefore: ' before b', comment: ' second' },
+    { commentBefore: ' before c', comment: ' last' },
+  ]);
+  expect(doc.contents?.comment).toBe(' outer');
+  expect(doc.toString({ trailingComma: true })).toBe(source.replaceAll('\r\n', '\n'));
+});
+
+test.each(['{\n  a: 1, # last\n} # outer\n', '{\n  a, # last\n}\n', '[\n  a, # last\n]\n'])(
+  'a trailing comma keeps the last comment inside %j',
+  (source) => {
+    const doc = YAML.parseDocument(source);
+    expect(doc.toString({ trailingComma: true })).toBe(source);
+    const written = doc.toString();
+    expect(YAML.parseDocument(written).toString()).toBe(written);
+    expect(YAML.parse(written)).toEqual(doc.toJS());
+  }
+);
+
+test.each(['? [a, #\n b]\n: c', '{[a, #\n b]: c}'])('comments still form the same property name in %j', (source) => {
+  expect(YAML.parse(source, { logLevel: 'silent' })).toEqual({ '[\n  a,\n  #\n  b\n]': 'c' });
+});
+
+test.each(['- a\n# before\n- # after\n- b\n', 'a: 1\n# before\n? # after\n:\n  b\n'])(
+  'comments on both sides of an empty node in %j',
+  (source) => {
+    const doc = YAML.parseDocument(source, { keepSourceTokens: true });
+    expect(doc.toString()).toBe(source);
+    expect(doc.range?.[2]).toBe(source.length);
+  }
+);
