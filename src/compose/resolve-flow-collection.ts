@@ -2,7 +2,7 @@ import { isPair } from '../nodes/identity.ts'
 import { Pair } from '../nodes/Pair.ts'
 import { YAMLMap } from '../nodes/YAMLMap.ts'
 import { YAMLSeq } from '../nodes/YAMLSeq.ts'
-import type { FlowCollection, SourceToken, Token } from '../parse/cst.ts'
+import type { FlowCollection, Token } from '../parse/cst.ts'
 import type { Schema } from '../schema/Schema.ts'
 import type { CollectionTag } from '../schema/types.ts'
 import type { ComposeContext, ComposeNode } from './compose-node.ts'
@@ -35,7 +35,6 @@ export function resolveFlowCollection(
   if (atRoot) ctx.atRoot = false
   if (ctx.atKey) ctx.atKey = false
 
-  const preserve = ctx.inKey || !!ctx.inTaggedCollection
   let offset = fc.offset + fc.start.source.length
   for (let i = 0; i < fc.items.length; ++i) {
     const collItem = fc.items[i]
@@ -50,15 +49,8 @@ export function resolveFlowCollection(
       parentIndent: fc.indent,
       startOnNewline: false
     })
-    const trailing =
-      !props.found && !props.anchor && !props.tag && !sep && !value
-    const extendEmptyKey =
-      props.comment &&
-      coll.items.length &&
-      (!trailing || !preserve) &&
-      attachInlineComment(coll, start, props, preserve, trailing)
     if (!props.found) {
-      if (trailing) {
+      if (!props.anchor && !props.tag && !sep && !value) {
         if (i === 0 && props.comma)
           onError(props.comma, 'UNEXPECTED_TOKEN', `Unexpected , in ${fcName}`)
         else if (i < fc.items.length - 1)
@@ -91,6 +83,28 @@ export function resolveFlowCollection(
           'MISSING_CHAR',
           `Missing , between ${fcName} items`
         )
+      if (props.comment) {
+        let prevItemComment = ''
+        loop: for (const st of start) {
+          switch (st.type) {
+            case 'comma':
+            case 'space':
+              break
+            case 'comment':
+              prevItemComment = st.source.substring(1)
+              break loop
+            default:
+              break loop
+          }
+        }
+        if (prevItemComment) {
+          let prev = coll.items[coll.items.length - 1]
+          if (isPair(prev)) prev = prev.value ?? prev.key
+          if (prev.comment) prev.comment += '\n' + prevItemComment
+          else prev.comment = prevItemComment
+          props.comment = props.comment.substring(prevItemComment.length + 1)
+        }
+      }
     }
 
     if (!isMap && !sep && !props.found) {
@@ -106,17 +120,13 @@ export function resolveFlowCollection(
       // item is a key+value pair
 
       // key value
-      const { inKey } = ctx
-      ctx.inKey = true
       ctx.atKey = true
       const keyStart = props.end
       const keyNode = key
         ? composeNode(ctx, key, props, onError)
         : composeEmptyNode(ctx, keyStart, start, null, props, onError)
-      if (!key && extendEmptyKey) keyNode.range[2] = props.end
       if (isBlock(key)) onError(keyNode.range, 'BLOCK_IN_FLOW', blockMsg)
       ctx.atKey = false
-      ctx.inKey = inKey
 
       // value properties
       const valueProps = resolveProps(sep ?? [], {
@@ -224,29 +234,4 @@ export function resolveFlowCollection(
   }
 
   return coll
-}
-
-function attachInlineComment(
-  coll: YAMLMap.Parsed | YAMLSeq.Parsed,
-  start: SourceToken[],
-  props: { comment: string },
-  preserve: boolean,
-  trailing: boolean
-) {
-  if (trailing && start.find(t => t.type !== 'space')?.type !== 'comma')
-    return false
-  const token = start.find(t => t.type !== 'comma' && t.type !== 'space')
-  if (token?.type !== 'comment') return false
-  const inline = token.source.substring(1) || (preserve ? '' : ' ')
-  if (!inline) return false
-  const last = coll.items[coll.items.length - 1]
-  const prev = isPair(last) ? last.value ?? last.key : last
-  if (trailing && prev.comment) return false
-  prev.comment = prev.comment ? prev.comment + '\n' + inline : inline
-  // yaml 2.x keeps a bare hash and skips just one separator character
-  // after a named comment when computing the next empty key's range.
-  const extend = token.source === '#' || props.comment.length > inline.length + 1
-  const crlf = !preserve && props.comment.startsWith('\r\n', inline.length)
-  props.comment = props.comment.substring(inline.length + (crlf ? 2 : 1))
-  return extend
 }

@@ -24,7 +24,6 @@ import { stringifyString } from './stringifyString.ts'
 export type StringifyContext = {
   actualString?: boolean
   allNullValues?: boolean
-  inSet?: boolean
   anchors: Set<string>
   /** Indentation of a block scalar's contents, relative to its parent node */
   blockIndentSize?: number

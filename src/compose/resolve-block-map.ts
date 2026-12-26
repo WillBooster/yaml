@@ -132,7 +132,7 @@ export function resolveBlockMap(
       }
       // value value
       const valueNode = value
-        ? composeNode(ctx, value, valueProps, onError, sep)
+        ? composeNode(ctx, value, valueProps, onError)
         : composeEmptyNode(ctx, offset, sep, null, valueProps, onError)
       if (ctx.schema.compat) flowIndentCheck(bm.indent, value, onError)
       offset = valueNode.range[2]

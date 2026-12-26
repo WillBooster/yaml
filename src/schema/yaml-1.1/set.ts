@@ -80,7 +80,7 @@ export class YAMLSet<T = unknown> extends YAMLMap<T, Scalar<null> | null> {
     if (!ctx) return JSON.stringify(this)
     if (this.hasAllNullValues(true))
       return super.toString(
-        { ...ctx, allNullValues: true, inSet: true },
+        { ...ctx, allNullValues: true },
         onComment,
         onChompKeep
       )

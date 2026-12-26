@@ -13,7 +13,6 @@ export function stringifyPair(
 ) {
   const {
     allNullValues,
-    inSet,
     doc,
     indent,
     indentStep,
@@ -21,7 +20,7 @@ export function stringifyPair(
   } = ctx
   let keyComment = (isNode(key) && key.comment) || null
   if (simpleKeys) {
-    if (keyComment && value != null) {
+    if (keyComment) {
       throw new Error('With simple keys, key nodes cannot have comments')
     }
     if (isCollection(key) || (!isNode(key) && typeof key === 'object')) {
@@ -51,7 +50,6 @@ export function stringifyPair(
   ctx = {
     ...ctx,
     allNullValues: false,
-    inSet: false,
     blockIndentSize: keyIndent.length - indent.length,
     implicitKey: !explicitKey && (simpleKeys || !allNullValues),
     indent: keyIndent
@@ -104,12 +102,6 @@ export function stringifyPair(
   }
 
   if (keyCommentDone) keyComment = null
-  // A comment after the colon would make the implicit null invalid in a set.
-  if (inSet && simpleKeys && keyComment && value == null) {
-    const before = indentComment(commentString(keyComment), indent).trimStart()
-    if (before) str = before + '\n' + indent + str
-    keyComment = null
-  }
   if (explicitKey) {
     if (keyComment)
       str += lineComment(str, ctx.indent, commentString(keyComment))

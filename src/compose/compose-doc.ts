@@ -85,7 +85,7 @@ export function composeDoc<
 }
 
 /** Split at the line after that of the last tag or anchor, if comments follow */
-export function splitComment(start: SourceToken[]) {
+function splitComment(start: SourceToken[]) {
   let split = -1
   for (let i = 0; i < start.length; ++i) {
     const { type } = start[i]
@@ -103,7 +103,7 @@ export function splitComment(start: SourceToken[]) {
  *
  * @returns `false` if there is no such item
  */
-export function moveComment(
+function moveComment(
   contents: ParsedNode,
   [before, after]: ReturnType<typeof resolveSplitComments>
 ) {

@@ -48,7 +48,7 @@ export function resolveBlockSeq(
       }
     }
     const node = value
-      ? composeNode(ctx, value, props, onError, start)
+      ? composeNode(ctx, value, props, onError)
       : composeEmptyNode(ctx, props.end, start, null, props, onError)
     if (ctx.schema.compat) flowIndentCheck(bs.indent, value, onError)
     offset = node.range[2]
