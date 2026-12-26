@@ -53,6 +53,8 @@ test('keeps overflowing names distinct from YAML infinities and checks duplicate
     id: '12e345',
     colors: { '12e345': 'lime', Infinity: 'white', '9e0420': 'blue' },
   });
-  expect(() => parseStringKeyedTree('12e345: X\n"12e345": Y')).toThrow(/Duplicate property/);
+  expect(() => parseStringKeyedTree('id: &id 12e345\ncolors: {"12e345": X, *id : Y}')).toThrow(
+    expect.objectContaining({ code: 'DUPLICATE_KEY' })
+  );
   expect(() => parseStringKeyedTree('!!float 12e345: X')).toThrow(/out of range/);
 });
