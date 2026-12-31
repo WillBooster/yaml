@@ -62,13 +62,12 @@
   "devDependencies": {
     "@semantic-release/commit-analyzer": "14.0.0",
     "@semantic-release/github": "13.0.2",
-    "@semantic-release/npm": "14.0.1",
     "@semantic-release/release-notes-generator": "15.0.1",
     "@tsconfig/bun": "1.0.12",
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@willbooster/oxlint-config": "1.4.9",
-    "@willbooster/wb": "25.2.0",
+    "@willbooster/wb": "26.0.2",
     "fast-check": "2.25.0",
     "lefthook": "2.3.3",
     "oxlint": "1.99.0",
@@ -78,6 +77,9 @@
     "typescript": "7.1.2",
     "vitest": "5.1.2",
     "yaml-upstream": "npm:yaml@2.9.1"
+  },
+  "overrides": {
+    "@semantic-release/npm": "npm:@willbooster/wb@26.0.2"
   },
   "engines": {
     "node": ">= 14.6"
