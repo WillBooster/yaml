@@ -67,7 +67,7 @@
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@willbooster/oxlint-config": "1.4.9",
-    "@willbooster/wb": "26.0.2",
+    "@willbooster/wb": "26.1.0",
     "fast-check": "2.25.0",
     "lefthook": "2.3.3",
     "oxlint": "1.99.0",
@@ -79,7 +79,7 @@
     "yaml-upstream": "npm:yaml@2.9.1"
   },
   "overrides": {
-    "@semantic-release/npm": "npm:@willbooster/wb@26.0.2"
+    "@semantic-release/npm": "npm:@willbooster/wb@26.1.0"
   },
   "engines": {
     "node": ">= 14.6"
